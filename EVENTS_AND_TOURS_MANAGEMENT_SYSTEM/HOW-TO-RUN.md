@@ -43,7 +43,7 @@ If `dotnet` is not recognized: close the terminal, open a **new** one. If it sti
 3. Open a new SQL tab and run:
 
 ```sql
-CREATE DATABASE IF NOT EXISTS legacysummit
+CREATE DATABASE IF NOT EXISTS legacysummitdb
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 ```
@@ -53,7 +53,7 @@ CREATE DATABASE IF NOT EXISTS legacysummit
 ### Option B: Command line
 
 ```bat
-mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS legacysummit CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS legacysummitdb CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 ```
 
 Type your MySQL root password when asked.
@@ -69,7 +69,7 @@ Open this file in Notepad or VS Code:
 Find:
 
 ```json
-"DefaultConnection": "Server=127.0.0.1;Port=3306;Database=legacysummit;User ID=root;Password=;SslMode=None;"
+"DefaultConnection": "Server=127.0.0.1;Port=3306;Database=legacysummitdb;User ID=root;Password=;SslMode=None;"
 ```
 
 Change **only** `Password=` to your MySQL root password.
@@ -238,7 +238,7 @@ You are not using `appsettings.Development.json`, or you started in Production m
 The Development settings file is missing or the secret is too short.
 
 **`The data service is temporarily unavailable`**  
-MySQL is not running, wrong password, or database `legacysummit` does not exist.
+MySQL is not running, wrong password, or database `legacysummitdb` does not exist.
 
 **Website says “service is currently unreachable”**  
 API window is closed, or it is not on port 5146.

@@ -1,0 +1,22 @@
+SCENERY EVENTS AND TOURS
+========================
+
+Use THIS extracted folder. Do not use any older zip that may still be
+sitting next to it.
+
+1. XAMPP MySQL must be running.
+2. phpMyAdmin database name:  legacysummitdb
+3. Open LegacySummit.API\appsettings.Development.json
+   - Database=legacysummitdb is already set
+   - If MySQL has a password, put it after Password=
+4. Install .NET 8 or 10 SDK, then double-click start-api.bat
+   or run:  dotnet run --launch-profile http
+   API: http://localhost:5146
+5. Copy LegacySummitFrontend into C:\xamppppp\htdocs\events
+   Open: http://localhost/events
+6. First staff login setup code: LOCAL-SETUP-2026
+
+Legacy Leadership Summit is one event you can create in the system.
+It is not the name of the product.
+
+Full steps: HOW-TO-RUN.md
