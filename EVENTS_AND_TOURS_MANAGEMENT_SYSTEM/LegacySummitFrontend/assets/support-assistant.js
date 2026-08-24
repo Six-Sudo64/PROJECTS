@@ -4,18 +4,19 @@
   root.id = "supportAssistant";
   root.innerHTML = `
     <button class="support-launcher" id="supportLauncher" type="button" aria-expanded="false">
-      <i data-lucide="messages-square"></i><span>Support</span>
+      <i data-lucide="messages-square"></i><span>Concierge</span>
     </button>
     <aside class="support-drawer" id="supportDrawer" aria-hidden="true">
-      <header><div><small>Scenery concierge</small><strong>Event support</strong></div><button class="icon-btn btn btn-secondary" id="supportClose" title="Close support"><i data-lucide="x"></i></button></header>
-      <div class="support-presence"><span></span><div><strong>Here when you need a hand</strong><small>Role-aware guidance with human escalation.</small></div></div>
-      <div class="support-messages" id="supportMessages"><div class="support-message assistant">Ask about an event, payment approval, QR tickets, venue directions, check-in, evaluations, or your access.</div></div>
+      <header><div><small>Scenery concierge</small><strong>Ask anything useful</strong></div><button class="icon-btn btn btn-secondary" id="supportClose" title="Close support"><i data-lucide="x"></i></button></header>
+      <div class="support-presence"><span></span><div><strong>Live when the network is available</strong><small>Weather, travel, local orientation, tickets and access.</small></div></div>
+      <div class="support-messages" id="supportMessages"><div class="support-message assistant">Ask about the weather and what to wear, travel into Lesotho, currency, local orientation, tourism, or tickets, payments, check-in and your access.</div></div>
       <div class="support-prompts">
-        <button type="button" data-question="How does payment approval work?">Payment approval</button>
-        <button type="button" data-question="How do I get directions to the venue?">Venue directions</button>
-        <button type="button" data-question="How does one-time QR check-in work?">QR check-in</button>
+        <button type="button" data-question="What is the weather in Maseru and what should I wear?">Weather &amp; clothing</button>
+        <button type="button" data-question="How do I travel into Lesotho and reach Maseru?">Travel</button>
+        <button type="button" data-question="What is the loti and how does it relate to the rand?">Currency</button>
+        <button type="button" data-question="How does payment approval work?">Payments</button>
       </div>
-      <form id="supportForm"><label for="supportQuestion">Ask a question</label><div><input id="supportQuestion" maxlength="1000" autocomplete="off" placeholder="Type your question" required><button class="btn btn-success icon-btn" title="Send question"><i data-lucide="send"></i></button></div></form>
+      <form id="supportForm"><label for="supportQuestion">Ask a question</label><div><input id="supportQuestion" maxlength="2000" autocomplete="off" placeholder="Weather, travel, tickets, anything practical" required><button class="btn btn-success icon-btn" title="Send question"><i data-lucide="send"></i></button></div></form>
     </aside>`;
   document.body.appendChild(root);
   const launcher = document.getElementById("supportLauncher");
@@ -39,12 +40,18 @@
     messages.appendChild(user);
     const waiting = document.createElement("div");
     waiting.className = "support-message assistant waiting";
-    waiting.textContent = "Checking the event workspace...";
+    waiting.textContent = "Checking live sources and the event workspace...";
     messages.appendChild(waiting);
     messages.scrollTop = messages.scrollHeight;
     try {
       const result = await LegacyApp.api("/Support/ask", { method: "POST", body: JSON.stringify({ question: value }) });
       waiting.textContent = result.answer;
+      if (result.sources?.length) {
+        const sources = document.createElement("small");
+        sources.className = "support-contact";
+        sources.textContent = "Sources: " + result.sources.join(", ");
+        waiting.appendChild(sources);
+      }
       const contacts = document.createElement("small");
       contacts.className = "support-contact";
       contacts.textContent = `${result.escalationLabel}: ${result.escalationPhone} · ${result.escalationEmail}`;

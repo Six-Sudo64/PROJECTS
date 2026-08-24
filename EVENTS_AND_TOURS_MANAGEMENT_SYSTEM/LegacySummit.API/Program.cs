@@ -38,6 +38,12 @@ builder.Services.AddScoped<ITicketTokenService, TicketTokenService>();
 builder.Services.AddScoped<ITicketingService, TicketingService>();
 builder.Services.AddScoped<ISupportAssistantService, SupportAssistantService>();
 builder.Services.AddHttpClient();
+builder.Services.AddHttpClient("knowledge", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(8);
+    client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "SceneryEventsConcierge/1.0 (events@scenery.co.ls)");
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+});
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddRateLimiter(options =>
 {

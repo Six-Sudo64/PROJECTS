@@ -1093,17 +1093,66 @@ app.get("/api/Audit", requireAuth(["SystemAdmin", "InternalAuditor", "GeneralMan
   res.json({ total: items.length, page, pageSize, items: items.slice((page - 1) * pageSize, page * pageSize) });
 });
 
-app.post("/api/Support/ask", requireAuth(), (req, res) => {
+app.post("/api/Support/ask", requireAuth(), async (req, res) => {
   const profile = publicProfile();
-  const q = String(req.body.question || "").toLowerCase();
-  let answer = "I can help with events, payments, approvals, QR tickets, directions, check-in, evaluations, or role access.";
-  if (q.includes("pay") || q.includes("mpesa") || q.includes("bank")) answer = "Open My tickets, select Pay, choose an available event payment method, use the exact payment reference, and upload the required proof.";
-  else if (q.includes("ticket") || q.includes("qr")) answer = "A QR ticket appears only after the request and payment are approved. Open My tickets to display or print it.";
-  else if (q.includes("check") || q.includes("selfie")) answer = "Staff may scan the approved QR at admission. Mobile check-in requires a live selfie and precise location during the authorized window.";
-  else if (q.includes("direction") || q.includes("venue")) answer = db.events.filter((e) => e.status === "published").map((e) => `${e.eventName} at ${e.venue}`).join("; ") || "No published venue is available yet.";
-  const system = /login|password|system|bug|role|access|permission/.test(q);
+  const question = String(req.body.question || "").trim();
+  const q = question.toLowerCase();
+  const sources = [];
+  const notes = [];
+  const placeMatch = question.match(/\b(?:in|at|for|near)\s+([A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+)?)/i);
+  const place = placeMatch ? placeMatch[1] : (q.includes("johannesburg") ? "Johannesburg" : "Maseru");
+  async function json(url) {
+    const response = await fetch(url, { headers: { "User-Agent": "SceneryEventsConcierge/1.0", Accept: "application/json" } });
+    if (!response.ok) throw new Error(String(response.status));
+    return response.json();
+  }
+  try {
+    if (/weather|wear|rain|cold|hot|forecast|jacket|pack/.test(q)) {
+      const geo = await json(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(place)}&count=1&format=json`);
+      const hit = geo.results && geo.results[0];
+      const lat = hit ? hit.latitude : -29.31;
+      const lon = hit ? hit.longitude : 27.48;
+      const label = hit ? `${hit.name}, ${hit.country}` : place;
+      const wx = await json(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Africa%2FMaseru&forecast_days=2`);
+      const t = wx.current.temperature_2m;
+      const min = wx.daily.temperature_2m_min[0];
+      const max = wx.daily.temperature_2m_max[0];
+      const rain = wx.daily.precipitation_probability_max[0];
+      notes.push(`Live weather for ${label}: ${t}°C (feels ${wx.current.apparent_temperature}°C), today ${min}–${max}°C, rain chance ${rain}%.`);
+      notes.push(t < 12 || min < 8 ? "Wear a warm jacket, closed shoes and a layer for evening." : rain >= 40 ? "Carry a rain shell and a light layer." : "Breathable day clothes plus one layer after sunset. Highland UV is strong.");
+      sources.push("Open-Meteo");
+    }
+  } catch { notes.push("Live weather was unavailable just now. In Maseru pack a layer — nights are often cold at altitude."); }
+  try {
+    if (/currency|loti|rand|exchange|usd|forex|convert/.test(q)) {
+      const fx = await json("https://api.frankfurter.app/latest?from=USD&to=ZAR");
+      notes.push(`Live FX: 1 USD = ${fx.rates.ZAR} ZAR. The loti is pegged 1:1 with the rand.`);
+      sources.push("Frankfurter / ECB");
+    }
+  } catch { /* optional */ }
+  try {
+    if (/lesotho|maseru|visa|border|airport|history|what is|who is|news|current/.test(q)) {
+      const topic = /visa|border|airport|lesotho|maseru/.test(q) ? "Lesotho" : question.replace(/^(what is|who is|tell me about)\s+/i, "");
+      const wiki = await json(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(topic.replace(/\s+/g, "_"))}`);
+      if (wiki.extract) {
+        notes.push(wiki.extract.slice(0, 600));
+        sources.push("Wikipedia");
+      }
+    }
+  } catch { /* optional */ }
+
+  if (/pay|mpesa|bank|proof/.test(q)) notes.push("Open My tickets, select Pay, use the exact payment reference, and upload proof. Finance approves before a ticket is issued.");
+  else if (/ticket|qr/.test(q)) notes.push("A QR ticket appears only after approval. Open My tickets to display or print it.");
+  else if (/check|selfie|scan/.test(q)) notes.push("Staff scan the approved QR. Mobile check-in needs a live selfie and precise location in the authorised window.");
+  else if (/login|password|role|access|permission/.test(q)) notes.push(`You are signed in as ${req.user.role}. The portal shows only modules for that role.`);
+  if (notes.length === 0) {
+    notes.push("I can help with weather and clothing, travel into Lesotho, currency, local orientation, tourism, tickets, payments, check-in and access.");
+  }
+  const system = /login|password|bug|permission|configuration|dotnet|xampp/.test(q);
   res.json({
-    answer, mode: "guided",
+    answer: notes.join(" "),
+    mode: sources.length ? "live" : "guided",
+    sources,
     escalationLabel: system ? "System support" : "Event enquiries",
     escalationPhone: system ? profile.systemSupportPhone : profile.eventEnquiriesPhone,
     escalationEmail: system ? profile.systemSupportEmail : profile.eventEnquiriesEmail,
