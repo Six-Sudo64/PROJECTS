@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Scenery Events and Tours | Events</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/app.css?v=20260824-1">
+</head>
+<body data-page="events">
+  <div class="app-shell"><div id="sidebarMount"></div><main class="main">
+    <header class="topbar"><div><button class="btn btn-secondary icon-btn mobile-menu" onclick="toggleSidebar()"><i data-lucide="menu"></i></button><h1>Events</h1><p>Ticket prices, payment instructions, approvers and authorized check-in periods are set per event.</p></div><div class="top-actions"><button class="btn btn-secondary" onclick="loadEvents()"><i data-lucide="refresh-cw"></i><span>Refresh</span></button><button class="btn btn-gold" id="createEventButton" onclick="openEventForm()"><i data-lucide="plus"></i><span>Create event</span></button></div></header>
+    <div class="toolbar section"><div class="field grow"><label for="search">Search</label><input id="search" placeholder="Event name or venue"></div><div class="field"><label for="statusFilter">Status</label><select id="statusFilter"><option value="">All statuses</option><option value="draft">Draft</option><option value="published">Published</option><option value="sales_closed">Sales closed</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></div></div>
+    <section class="section"><div id="eventList" class="event-list"><div class="loading">Loading events...</div></div></section>
+  </main></div>
+
+  <div class="modal-backdrop" id="eventDetailsModal"><div class="modal wide">
+    <div class="modal-head"><h2>Event operations</h2><button class="btn btn-secondary icon-btn" onclick="LegacyApp.closeModal('eventDetailsModal')" title="Close"><i data-lucide="x"></i></button></div>
+    <div id="eventDetailsContent"><div class="loading">Loading event records...</div></div>
+  </div></div>
+
+  <div class="modal-backdrop" id="eventFormModal"><div class="modal wide">
+    <div class="modal-head"><h2 id="formTitle">Create event</h2><button class="btn btn-secondary icon-btn" onclick="LegacyApp.closeModal('eventFormModal')"><i data-lucide="x"></i></button></div>
+    <form id="eventForm"><div class="modal-body">
+      <input id="eventId" type="hidden">
+      <section class="form-section"><h3>Event details</h3><div class="form-grid">
+        <div class="field span-2"><label for="eventName">Event name</label><input id="eventName" required></div>
+        <div class="field span-2"><label for="description">Description</label><textarea id="description" maxlength="4000"></textarea></div>
+        <div class="field"><label for="venue">Venue</label><input id="venue" required></div><div class="field"><label for="venueAddress">Venue address</label><input id="venueAddress"></div>
+        <div class="field"><label for="latitude">Venue latitude</label><input id="latitude" type="number" step="0.0000001"></div><div class="field"><label for="longitude">Venue longitude</label><input id="longitude" type="number" step="0.0000001"></div>
+        <div class="field"><label for="startDate">Starts</label><input id="startDate" type="datetime-local" required></div><div class="field"><label for="endDate">Ends</label><input id="endDate" type="datetime-local" required></div>
+        <div class="field"><label for="salesOpenAt">Ticket sales open</label><input id="salesOpenAt" type="datetime-local"></div><div class="field"><label for="salesCloseAt">Ticket sales close</label><input id="salesCloseAt" type="datetime-local"></div>
+        <div class="field"><label for="capacity">Total capacity</label><input id="capacity" type="number" min="1" required></div><div class="field"><label for="currency">Currency</label><input id="currency" maxlength="3" value="LSL" required></div>
+        <div class="callout span-2" id="clientVisibilityNotice"><strong>Hidden from the client portal</strong><br>Draft events are available to the organizing team only. Publish when the event details, ticket types and payment method are ready.</div>
+        <div class="field"><label for="status">Client portal visibility</label><select id="status"><option value="draft">Draft - hidden from clients</option><option value="published">Published - visible while sales are open</option><option value="sales_closed">Sales closed - hidden from new requests</option><option value="completed">Completed - historical record</option><option value="cancelled">Cancelled - hidden from clients</option></select></div><div class="field"><label for="reservationMinutes">Reservation duration (minutes)</label><input id="reservationMinutes" type="number" min="5" value="1440" required></div>
+        <div class="field"><label for="contactEmail">Event enquiries email</label><input id="contactEmail" type="email"></div><div class="field"><label for="contactPhone">Event enquiries phone</label><input id="contactPhone" type="tel"></div>
+      </div></section>
+
+      <section class="form-section"><div class="section-title"><div><h3>Ticket types</h3></div><button class="btn btn-secondary" type="button" onclick="addTicketType()"><i data-lucide="plus"></i> Add type</button></div><div id="ticketTypes" class="stack"></div></section>
+      <section class="form-section"><div class="section-title"><div><h3>Payment methods</h3></div><button class="btn btn-secondary" type="button" onclick="addPaymentMethod()"><i data-lucide="plus"></i> Add method</button></div><div class="callout" style="margin-bottom:12px">Card and PayPal remain unavailable to attendees until their merchant integrations are connected and verified. Manual wallet and bank instructions are displayed exactly as entered.</div><div id="paymentMethods" class="stack"></div></section>
+
+      <section class="form-section"><h3>Approval responsibility</h3><div class="form-grid"><div class="field"><label for="approvalMode">Approval mode</label><select id="approvalMode"><option value="manual">Manual</option><option value="hybrid">Hybrid</option></select></div><div class="field"><label for="requiredApprovals">Required approvals</label><input id="requiredApprovals" type="number" min="1" max="5" value="1"></div></div><div class="section-title" style="margin-top:12px"><div><p>Assign responsible roles. Individual assignment can be added after staff accounts are created.</p></div><button class="btn btn-secondary" type="button" onclick="addApprover()"><i data-lucide="plus"></i> Add approver</button></div><div id="approvers" class="stack"></div></section>
+
+      <section class="form-section"><h3>Mobile / walk-in check-in</h3><label class="check-line"><input id="mobileCheckInEnabled" type="checkbox"> Enable only for the authorized period below</label><div class="form-grid" id="checkinPolicyFields">
+        <div class="field"><label for="mobileCheckInOpenAt">Opens</label><input id="mobileCheckInOpenAt" type="datetime-local"></div><div class="field"><label for="mobileCheckInCloseAt">Closes</label><input id="mobileCheckInCloseAt" type="datetime-local"></div>
+        <div class="field"><label for="checkInRadiusMeters">Venue radius (metres)</label><input id="checkInRadiusMeters" type="number" min="25" max="5000" value="250"></div><div class="field"><label>Required evidence</label><div class="check-line"><input type="checkbox" checked disabled> Live selfie</div><div class="check-line"><input type="checkbox" checked disabled> Precise location</div></div>
+      </div></section>
+
+      <section class="form-section"><h3>Post-event evaluation</h3><label class="check-line"><input id="evaluationEnabled" type="checkbox" checked> Attach the attendee evaluation form to this event</label><div class="form-grid">
+        <div class="field"><label for="evaluationOpenAt">Evaluation opens</label><input id="evaluationOpenAt" type="datetime-local"></div><div class="field"><label for="evaluationCloseAt">Evaluation closes</label><input id="evaluationCloseAt" type="datetime-local"></div>
+      </div></section>
+    </div><div class="modal-foot"><button class="btn btn-secondary" type="button" onclick="LegacyApp.closeModal('eventFormModal')">Cancel</button><button class="btn btn-secondary" type="submit"><i data-lucide="save"></i> Save selected status</button><button class="btn btn-gold" id="publishEventButton" type="submit" data-status="published"><i data-lucide="send"></i> Publish to client portal</button></div></form>
+  </div></div>
+
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script><script src="assets/app.js?v=20260824-1"></script><script src="assets/admin-shell.js?v=20260824-1"></script>
+  <script>
+    const session = LegacyApp.session();
+    const canEdit = ["SystemAdmin", "EventsTeam"].includes(session.user.role);
+    if (!canEdit) createEventButton.hidden = true;
+    let events = [];
+
+    search.addEventListener("input", renderEvents);
+    statusFilter.addEventListener("change", renderEvents);
+
+    async function loadEvents() {
+      try { events = await LegacyApp.api("/Events"); renderEvents(); }
+      catch (error) { eventList.innerHTML = `<div class="panel empty">${LegacyApp.escapeHtml(error.message)}</div>`; }
+    }
+
+    function isClientVisible(item) {
+      if (item.status !== "published") return false;
+      const now = Date.now();
+      const opens = item.salesOpenAt ? new Date(item.salesOpenAt).getTime() : null;
+      const closes = item.salesCloseAt ? new Date(item.salesCloseAt).getTime() : null;
+      return (!opens || opens <= now) && (!closes || closes >= now);
+    }
+
+    function renderEvents() {
+      const term = search.value.trim().toLowerCase();
+      const state = statusFilter.value;
+      const rows = events.filter(event => (!term || event.eventName.toLowerCase().includes(term) || event.venue.toLowerCase().includes(term)) && (!state || event.status === state));
+      eventList.innerHTML = rows.length ? rows.map(event => {
+        const visible = isClientVisible(event);
+        return `<article class="event-row"><div><div class="actions" style="margin-bottom:7px">${LegacyApp.badge(event.status)}<span class="badge ${visible ? "approved" : ""}">${visible ? "client portal: visible" : "client portal: hidden"}</span><span class="badge">${event.approvalMode}</span>${event.isLegacyArchive ? `<span class="badge approved">historical archive</span>` : ""}${event.mobileCheckInEnabled ? `<span class="badge approved">mobile check-in</span>` : ""}</div><h3>${LegacyApp.escapeHtml(event.eventName)}</h3><p>${LegacyApp.escapeHtml(event.description)}</p><div class="meta"><span><i data-lucide="calendar"></i> ${LegacyApp.date(event.startDate)}</span><span><i data-lucide="map-pin"></i> ${LegacyApp.escapeHtml(event.venue)}</span><span><i data-lucide="users"></i> ${event.registrations} attendee records</span><span><i data-lucide="scan-line"></i> ${event.checkedIn} attended</span></div></div><div class="side"><strong>${event.ticketTypes.length} ticket types</strong><div class="actions" style="justify-content:flex-end"><button class="btn btn-success" onclick="openEventDetails(${event.eventId})"><i data-lucide="folder-open"></i> Open</button>${canEdit && event.status === "draft" ? `<button class="btn btn-gold" onclick="publishSavedEvent(${event.eventId})"><i data-lucide="send"></i> Publish</button>` : ""}${canEdit ? `<button class="btn btn-secondary" onclick="editEvent(${event.eventId})"><i data-lucide="pencil"></i> Edit</button>` : ""}</div></div></article>`;
+      }).join("") : `<div class="panel empty"><i data-lucide="calendar-x"></i><div>No events found.</div></div>`;
+      lucide.createIcons();
+    }
+
+    async function publishSavedEvent(id) {
+      const item = events.find(event => event.eventId === id);
+      if (!item || !canEdit) return;
+      const payload = {
+        ...item,
+        status: "published",
+        approvers: item.approvers.map(approver => ({ ...approver, isActive: true }))
+      };
+      try {
+        await LegacyApp.api(`/Events/${id}`, { method: "PUT", body: JSON.stringify(payload) });
+        const visibleNow = isClientVisible(payload);
+        LegacyApp.notify(visibleNow ? "Event published and visible in the client portal." : "Event published. It will appear when its ticket-sales window opens.", visibleNow ? "success" : "info");
+        await loadEvents();
+      } catch (error) { LegacyApp.notify(error.message, "error"); }
+    }
+
+    async function openEventDetails(id) {
+      eventDetailsContent.innerHTML = `<div class="loading">Loading event records...</div>`;
+      LegacyApp.openModal("eventDetailsModal");
+      try {
+        const data = await LegacyApp.api(`/Events/${id}/operations`), e = data.eventInfo, m = data.metrics;
+        const mapUrl = e.venueLatitude != null && e.venueLongitude != null ? `https://www.google.com/maps/dir/?api=1&destination=${e.venueLatitude},${e.venueLongitude}` : "";
+        eventDetailsContent.innerHTML = `<section class="detail-hero">${e.isLegacyArchive ? `<div class="archive-ribbon"><i data-lucide="archive"></i> Preserved historical event</div>` : ""}<h2>${LegacyApp.escapeHtml(e.eventName)}</h2><p>${LegacyApp.escapeHtml(e.description || "")}</p><div class="meta"><span><i data-lucide="calendar"></i> ${LegacyApp.date(e.startDate)} to ${LegacyApp.date(e.endDate)}</span><span><i data-lucide="map-pin"></i> ${LegacyApp.escapeHtml(e.venue)}</span>${mapUrl ? `<a href="${mapUrl}" target="_blank" rel="noopener"><i data-lucide="navigation"></i> Directions</a>` : ""}</div></section>
+        <div class="detail-tabs"><button class="active" data-event-pane="overview">Overview</button><button data-event-pane="attendees">Attendees (${m.registrations})</button>${data.legacyExternalPanel ? `<button data-event-pane="externals">Legacy external scans (${m.externalScans})</button>` : ""}<button data-event-pane="evaluation">Evaluation (${m.evaluations})</button></div>
+        <div class="modal-body">
+          <section class="detail-pane active" data-event-view="overview"><div class="metrics"><div class="metric accent"><div class="label">Attendee records</div><div class="value">${m.registrations}</div><div class="note">Approved event relationships</div></div><div class="metric good"><div class="label">Attended</div><div class="value">${m.attended}</div><div class="note">${m.attendanceRate}% attendance rate</div></div><div class="metric"><div class="label">Check-in evidence</div><div class="value">${m.checkinEvidence}</div><div class="note">Timestamped admission logs</div></div><div class="metric"><div class="label">Evaluations</div><div class="value">${m.evaluations}</div><div class="note">Event-linked responses</div></div></div>${e.isLegacyArchive && m.attended !== m.checkinEvidence ? `<div class="callout" style="margin-top:14px"><strong>Historical data note</strong><br>The archived attendee roster marks ${m.attended} people as checked in, while ${m.checkinEvidence} timestamped check-in log records survived. Both figures are retained so the system remains honest about the source evidence.</div>` : ""}<div class="section grid-2"><div><small>Venue address</small><strong style="display:block;margin-top:5px">${LegacyApp.escapeHtml(e.venueAddress || "Not recorded")}</strong></div><div><small>Event support</small><strong style="display:block;margin-top:5px">${LegacyApp.escapeHtml(e.contactPhone || "")} · ${LegacyApp.escapeHtml(e.contactEmail || "")}</strong></div></div></section>
+          <section class="detail-pane" data-event-view="attendees"><div class="table-wrap"><table><thead><tr><th>Attendee</th><th>Contact</th><th>Organization</th><th>Ticket</th><th>Status</th><th>Evaluation</th></tr></thead><tbody>${data.attendees.map(a=>`<tr><td><strong>${LegacyApp.escapeHtml(a.name)}</strong><br><small>${LegacyApp.escapeHtml(a.country||"Not provided")}</small></td><td>${LegacyApp.escapeHtml(a.email||"Restricted")}<br><small>${LegacyApp.escapeHtml(a.phone||"")}</small></td><td>${LegacyApp.escapeHtml(a.organization||"Not provided")}<br><small>${LegacyApp.escapeHtml(a.position||"")}</small></td><td>${LegacyApp.escapeHtml(a.ticketType)}</td><td>${LegacyApp.badge(a.status)}</td><td>${a.evaluationSubmitted?LegacyApp.badge("submitted"):"Not submitted"}</td></tr>`).join("")}</tbody></table></div></section>
+          ${data.legacyExternalPanel ? `<section class="detail-pane" data-event-view="externals"><div class="callout success" style="margin-bottom:12px"><strong>Legacy-only evidence panel</strong><br>These external QR observations belong only to Legacy Leadership Summit 2026. New events use approved system tickets and one-time check-in instead.</div><div class="table-wrap"><table><thead><tr><th>Scan ID</th><th>QR value</th><th>Scanned</th><th>Device evidence</th></tr></thead><tbody>${data.externalScans.map(s=>`<tr><td>${s.id}</td><td><strong>${LegacyApp.escapeHtml(s.qrCodeValue)}</strong></td><td>${LegacyApp.date(s.scannedAt)}</td><td>${LegacyApp.escapeHtml(s.deviceInfo||"Not recorded")}</td></tr>`).join("")}</tbody></table></div></section>` : ""}
+          <section class="detail-pane" data-event-view="evaluation"><div class="metrics" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="metric good"><div class="label">Responses</div><div class="value">${data.evaluation.responseCount}</div></div><div class="metric"><div class="label">Experience</div><div class="value">${data.evaluation.averageExperience}/5</div></div><div class="metric accent"><div class="label">Recommendation</div><div class="value">${data.evaluation.averageRecommendation}/10</div></div></div><div class="table-wrap section"><table><thead><tr><th>Submitted</th><th>Experience</th><th>Recommend</th><th>Best part</th><th>Change suggested</th></tr></thead><tbody>${data.evaluation.responses.length?data.evaluation.responses.map(v=>`<tr><td>${LegacyApp.date(v.submittedAt)}</td><td>${v.overallExperience}/5</td><td>${v.recommendScore}/10</td><td>${LegacyApp.escapeHtml(v.bestPart||"Not provided")}</td><td>${LegacyApp.escapeHtml(v.changeSuggestion||"Not provided")}</td></tr>`).join(""):`<tr><td colspan="5" class="empty">No evaluation responses.</td></tr>`}</tbody></table></div></section>
+        </div>`;
+        eventDetailsContent.querySelectorAll("[data-event-pane]").forEach(button=>button.onclick=()=>switchEventPane(button.dataset.eventPane));
+        lucide.createIcons();
+      } catch(error) { eventDetailsContent.innerHTML=`<div class="empty">${LegacyApp.escapeHtml(error.message)}</div>`; }
+    }
+    function switchEventPane(name){eventDetailsContent.querySelectorAll("[data-event-pane]").forEach(button=>button.classList.toggle("active",button.dataset.eventPane===name));eventDetailsContent.querySelectorAll("[data-event-view]").forEach(view=>view.classList.toggle("active",view.dataset.eventView===name));}
+
+    function blankForm() {
+      eventForm.reset(); eventId.value = ""; currency.value = "LSL"; reservationMinutes.value = "1440"; requiredApprovals.value = "1"; checkInRadiusMeters.value = "250"; status.value = "draft"; approvalMode.value = "manual"; evaluationEnabled.checked = true; contactEmail.value = "events@scenery.co.ls"; contactPhone.value = "+26663791289";
+      ticketTypes.innerHTML = ""; paymentMethods.innerHTML = ""; approvers.innerHTML = "";
+      addTicketType({ name: "General", price: 0, capacity: 0, isActive: true });
+      addPaymentMethod({ methodType: "bank_transfer", displayName: "Bank transfer", isActive: true });
+      addApprover({ approverRole: "Finance", approvalLevel: 1, isPrimary: true });
+      publishEventButton.hidden = !canEdit;
+      updateClientVisibilityNotice();
+    }
+
+    function openEventForm() { blankForm(); formTitle.textContent = "Create event"; LegacyApp.openModal("eventFormModal"); lucide.createIcons(); }
+    function editEvent(id) {
+      const item = events.find(event => event.eventId === id); if (!item) return;
+      blankForm(); eventId.value = item.eventId; formTitle.textContent = canEdit ? "Edit event" : "Event details";
+      eventName.value = item.eventName; description.value = item.description || ""; venue.value = item.venue; venueAddress.value = item.venueAddress || ""; latitude.value = item.venueLatitude ?? ""; longitude.value = item.venueLongitude ?? "";
+      startDate.value = LegacyApp.inputDate(item.startDate); endDate.value = LegacyApp.inputDate(item.endDate); salesOpenAt.value = LegacyApp.inputDate(item.salesOpenAt); salesCloseAt.value = LegacyApp.inputDate(item.salesCloseAt); capacity.value = item.capacity; currency.value = item.currency; status.value = item.status; reservationMinutes.value = item.reservationMinutes;
+      contactEmail.value = item.contactEmail || ""; contactPhone.value = item.contactPhone || ""; approvalMode.value = item.approvalMode; requiredApprovals.value = item.requiredApprovals;
+      mobileCheckInEnabled.checked = item.mobileCheckInEnabled; mobileCheckInOpenAt.value = LegacyApp.inputDate(item.mobileCheckInOpenAt); mobileCheckInCloseAt.value = LegacyApp.inputDate(item.mobileCheckInCloseAt); checkInRadiusMeters.value = item.checkInRadiusMeters;
+      evaluationEnabled.checked = item.evaluationEnabled !== false; evaluationOpenAt.value = LegacyApp.inputDate(item.evaluationOpenAt); evaluationCloseAt.value = LegacyApp.inputDate(item.evaluationCloseAt);
+      ticketTypes.innerHTML = ""; item.ticketTypes.forEach(addTicketType); paymentMethods.innerHTML = ""; item.paymentMethods.forEach(addPaymentMethod); approvers.innerHTML = ""; item.approvers.forEach(addApprover);
+      eventForm.querySelectorAll("input,select,textarea,button[type=submit]").forEach(control => control.disabled = !canEdit);
+      publishEventButton.hidden = !canEdit || item.status === "published";
+      updateClientVisibilityNotice();
+      LegacyApp.openModal("eventFormModal"); lucide.createIcons();
+    }
+
+    function updateClientVisibilityNotice() {
+      const state = status.value;
+      const now = Date.now();
+      const opens = salesOpenAt.value ? new Date(salesOpenAt.value).getTime() : null;
+      const closes = salesCloseAt.value ? new Date(salesCloseAt.value).getTime() : null;
+      const salesOpen = (!opens || opens <= now) && (!closes || closes >= now);
+      if (state === "published" && salesOpen) {
+        clientVisibilityNotice.className = "callout success span-2";
+        clientVisibilityNotice.innerHTML = "<strong>Visible in the client portal</strong><br>After saving, attendees can view this event and request its active ticket types.";
+      } else if (state === "published") {
+        clientVisibilityNotice.className = "callout span-2";
+        clientVisibilityNotice.innerHTML = "<strong>Published, but not currently visible</strong><br>The event will appear automatically when the ticket-sales opening time is reached and will hide after sales close.";
+      } else {
+        clientVisibilityNotice.className = "callout span-2";
+        clientVisibilityNotice.innerHTML = "<strong>Hidden from the client portal</strong><br>Only published events within their ticket-sales window are shown to attendees.";
+      }
+    }
+
+    status.addEventListener("change", updateClientVisibilityNotice);
+    salesOpenAt.addEventListener("change", updateClientVisibilityNotice);
+    salesCloseAt.addEventListener("change", updateClientVisibilityNotice);
+
+    function addTicketType(data = {}) {
+      const row = document.createElement("div"); row.className = "panel"; row.dataset.id = data.eventTicketTypeId || "";
+      row.innerHTML = `<div class="panel-body"><div class="form-grid"><div class="field"><label>Name</label><input data-field="name" value="${LegacyApp.escapeHtml(data.name || "")}" required></div><div class="field"><label>Price</label><input data-field="price" type="number" min="0" step="0.01" value="${data.price ?? 0}" required></div><div class="field"><label>Capacity (0 uses event capacity)</label><input data-field="capacity" type="number" min="0" value="${data.capacity ?? 0}"></div><div class="field"><label>Benefits</label><input data-field="benefits" value="${LegacyApp.escapeHtml(data.benefits || "")}"></div><div class="field span-2"><label>Description</label><input data-field="description" value="${LegacyApp.escapeHtml(data.description || "")}"></div></div><div class="actions" style="margin-top:10px"><label class="check-line"><input data-field="active" type="checkbox" ${data.isActive !== false ? "checked" : ""}> Active</label><button class="btn btn-danger" type="button" onclick="this.closest('.panel').remove()"><i data-lucide="trash-2"></i> Remove</button></div></div>`;
+      ticketTypes.appendChild(row); lucide.createIcons();
+    }
+
+    function addPaymentMethod(data = {}) {
+      const row = document.createElement("div"); row.className = "panel"; row.dataset.id = data.eventPaymentMethodId || "";
+      row.innerHTML = `<div class="panel-body"><div class="form-grid"><div class="field"><label>Method</label><select data-field="methodType">${["card","paypal","mpesa","mpesa_merchant","ecocash","ecocash_merchant","bank_transfer","cash","other"].map(type => `<option value="${type}" ${data.methodType === type ? "selected" : ""}>${type.replaceAll("_"," ")}</option>`).join("")}</select></div><div class="field"><label>Display name</label><input data-field="displayName" value="${LegacyApp.escapeHtml(data.displayName || "")}" required></div><div class="field"><label>Account name</label><input data-field="accountName" value="${LegacyApp.escapeHtml(data.accountName || "")}"></div><div class="field"><label>Account / wallet number</label><input data-field="accountIdentifier" value="${LegacyApp.escapeHtml(data.accountIdentifier || "")}"></div><div class="field"><label>Bank name</label><input data-field="bankName" value="${LegacyApp.escapeHtml(data.bankName || "")}"></div><div class="field"><label>Branch code</label><input data-field="branchCode" value="${LegacyApp.escapeHtml(data.branchCode || "")}"></div><div class="field"><label>Merchant code</label><input data-field="merchantCode" value="${LegacyApp.escapeHtml(data.merchantCode || "")}"></div><div class="field"><label>Instructions</label><textarea data-field="instructions">${LegacyApp.escapeHtml(data.instructions || "")}</textarea></div></div><div class="actions" style="margin-top:10px"><label class="check-line"><input data-field="automated" type="checkbox" ${data.isAutomated ? "checked" : ""}> Automated when provider is connected</label><label class="check-line"><input data-field="active" type="checkbox" ${data.isActive !== false ? "checked" : ""}> Active</label><button class="btn btn-danger" type="button" onclick="this.closest('.panel').remove()"><i data-lucide="trash-2"></i> Remove</button></div></div>`;
+      paymentMethods.appendChild(row); lucide.createIcons();
+    }
+
+    function addApprover(data = {}) {
+      const row = document.createElement("div"); row.className = "panel"; row.dataset.id = data.eventApproverId || "";
+      const roles = ["Finance","EventsTeam","GeneralManager","ManagingDirector","SystemAdmin"];
+      row.innerHTML = `<div class="panel-body"><div class="form-grid"><div class="field"><label>Responsible role</label><select data-field="role">${roles.map(role => `<option value="${role}" ${data.approverRole === role ? "selected" : ""}>${role}</option>`).join("")}</select></div><div class="field"><label>Approval level</label><input data-field="level" type="number" min="1" max="5" value="${data.approvalLevel || 1}"></div></div><div class="actions" style="margin-top:10px"><label class="check-line"><input data-field="primary" type="checkbox" ${data.isPrimary ? "checked" : ""}> Primary</label><button class="btn btn-danger" type="button" onclick="this.closest('.panel').remove()"><i data-lucide="trash-2"></i> Remove</button></div></div>`;
+      approvers.appendChild(row); lucide.createIcons();
+    }
+
+    eventForm.addEventListener("submit", async event => {
+      event.preventDefault(); if (!canEdit) return;
+      if (event.submitter?.dataset.status === "published") status.value = "published";
+      updateClientVisibilityNotice();
+      const toIso = input => input.value ? new Date(input.value).toISOString() : null;
+      const payload = {
+        eventName: eventName.value.trim(), description: description.value.trim(), venue: venue.value.trim(), venueAddress: venueAddress.value.trim(), venueLatitude: latitude.value ? Number(latitude.value) : null, venueLongitude: longitude.value ? Number(longitude.value) : null,
+        startDate: toIso(startDate), endDate: toIso(endDate), salesOpenAt: toIso(salesOpenAt), salesCloseAt: toIso(salesCloseAt), capacity: Number(capacity.value), status: status.value, currency: currency.value.trim().toUpperCase(), approvalMode: approvalMode.value, requiredApprovals: Number(requiredApprovals.value), reservationMinutes: Number(reservationMinutes.value),
+        mobileCheckInEnabled: mobileCheckInEnabled.checked, mobileCheckInOpenAt: toIso(mobileCheckInOpenAt), mobileCheckInCloseAt: toIso(mobileCheckInCloseAt), checkInRadiusMeters: Number(checkInRadiusMeters.value), selfieRequired: true, locationRequired: true, evaluationEnabled: evaluationEnabled.checked, evaluationOpenAt: toIso(evaluationOpenAt), evaluationCloseAt: toIso(evaluationCloseAt), contactEmail: contactEmail.value.trim(), contactPhone: contactPhone.value.trim(),
+        ticketTypes: [...ticketTypes.children].map((row,index) => ({ eventTicketTypeId: row.dataset.id ? Number(row.dataset.id) : null, name: row.querySelector('[data-field=name]').value.trim(), price: Number(row.querySelector('[data-field=price]').value), capacity: Number(row.querySelector('[data-field=capacity]').value), benefits: row.querySelector('[data-field=benefits]').value.trim(), description: row.querySelector('[data-field=description]').value.trim(), isActive: row.querySelector('[data-field=active]').checked, sortOrder: index })),
+        paymentMethods: [...paymentMethods.children].map((row,index) => ({ eventPaymentMethodId: row.dataset.id ? Number(row.dataset.id) : null, methodType: row.querySelector('[data-field=methodType]').value, displayName: row.querySelector('[data-field=displayName]').value.trim(), accountName: row.querySelector('[data-field=accountName]').value.trim(), accountIdentifier: row.querySelector('[data-field=accountIdentifier]').value.trim(), bankName: row.querySelector('[data-field=bankName]').value.trim(), branchCode: row.querySelector('[data-field=branchCode]').value.trim(), merchantCode: row.querySelector('[data-field=merchantCode]').value.trim(), instructions: row.querySelector('[data-field=instructions]').value.trim(), isAutomated: row.querySelector('[data-field=automated]').checked, isConfigured: false, isActive: row.querySelector('[data-field=active]').checked, sortOrder: index })),
+        approvers: [...approvers.children].map(row => ({ eventApproverId: row.dataset.id ? Number(row.dataset.id) : null, approverRole: row.querySelector('[data-field=role]').value, approvalLevel: Number(row.querySelector('[data-field=level]').value), isPrimary: row.querySelector('[data-field=primary]').checked, isActive: true }))
+      };
+      try {
+        const id = eventId.value;
+        await LegacyApp.api(id ? `/Events/${id}` : "/Events", { method: id ? "PUT" : "POST", body: JSON.stringify(payload) });
+        LegacyApp.closeModal("eventFormModal");
+        LegacyApp.notify(payload.status === "published" ? "Event published to the client portal." : (id ? "Event updated." : "Event saved as a draft."), "success");
+        await loadEvents();
+      } catch (error) { LegacyApp.notify(error.message, "error"); }
+    });
+
+    loadEvents();
+  </script>
+</body></html>

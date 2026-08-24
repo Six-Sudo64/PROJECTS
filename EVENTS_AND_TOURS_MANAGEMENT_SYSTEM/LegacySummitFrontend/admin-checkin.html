@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scenery Events and Tours | Check-in</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/app.css?v=20260824-1"><style>#reader{width:100%;overflow:hidden;border-radius:6px;background:#171918}#reader video{object-fit:cover}</style></head>
+<body data-page="checkin"><div class="app-shell"><div id="sidebarMount"></div><main class="main">
+<header class="topbar"><div><button class="btn btn-secondary icon-btn mobile-menu" onclick="toggleSidebar()"><i data-lucide="menu"></i></button><h1>Check-in</h1><p>Only approved Legacy Summit tickets are accepted. Duplicate scans return the original check-in time.</p></div><button class="btn btn-secondary" onclick="loadLogs()"><i data-lucide="refresh-cw"></i> Refresh logs</button></header>
+<section class="grid-2">
+  <div class="panel"><div class="panel-header"><h2>Scan ticket</h2><span class="badge">Staff scan</span></div><div class="panel-body stack"><div id="reader"></div><div class="actions"><button class="btn btn-primary" id="startScan"><i data-lucide="camera"></i> Start scanner</button><button class="btn btn-secondary" id="stopScan" disabled><i data-lucide="camera-off"></i> Stop</button></div><div class="field"><label for="ticketValue">QR data or ticket number</label><input id="ticketValue" autocomplete="off" placeholder="Scan or enter LLS-..."></div><button class="btn btn-gold" id="checkinButton"><i data-lucide="badge-check"></i> Verify and check in</button><div id="scanResult" hidden></div></div></div>
+  <div class="panel"><div class="panel-header"><h2>Last result</h2></div><div class="panel-body" id="lastResult"><div class="empty"><i data-lucide="scan-line"></i><div>Waiting for a ticket.</div></div></div></div>
+</section>
+<section class="section panel"><div class="panel-header"><h2>Check-in evidence</h2><span class="badge" id="logCount">0 records</span></div><div class="table-wrap"><table><thead><tr><th>Time</th><th>Attendee</th><th>Event / ticket</th><th>Method</th><th>Location</th><th>Evidence</th></tr></thead><tbody id="logsBody"><tr><td colspan="6" class="loading">Loading logs...</td></tr></tbody></table></div></section>
+</main></div>
+<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script><script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script><script src="assets/app.js?v=20260824-1"></script><script src="assets/admin-shell.js?v=20260824-1"></script>
+<script>
+  let scanner = null, processing = false, selfieUrl = null;
+  const canViewSelfies = LegacyApp.session()?.user?.role !== "CheckInStaff";
+  startScan.addEventListener("click", async () => {
+    try {
+      scanner = scanner || new Html5Qrcode("reader");
+      await scanner.start({ facingMode:"environment" }, { fps:10, qrbox:{ width:240, height:240 } }, decoded => { if (!processing) { ticketValue.value = decoded; submitCheckin(); } });
+      startScan.disabled = true; stopScan.disabled = false;
+    } catch (error) { LegacyApp.notify(error.message || "Camera scanner could not start.", "error"); }
+  });
+  stopScan.addEventListener("click", stopScanner);
+  async function stopScanner() { if (scanner?.isScanning) await scanner.stop(); startScan.disabled = false; stopScan.disabled = true; }
+  checkinButton.addEventListener("click", submitCheckin);
+  ticketValue.addEventListener("keydown", event => { if (event.key === "Enter") submitCheckin(); });
+
+  async function submitCheckin() {
+    const value = ticketValue.value.trim(); if (!value || processing) return;
+    processing = true; checkinButton.disabled = true;
+    try {
+      const result = await LegacyApp.api("/Checkin/scan", { method:"POST", body:JSON.stringify({ ticketId:value, qrData:value, deviceInfo:navigator.userAgent }) });
+      showResult(result, true); ticketValue.value = ""; await loadLogs();
+    } catch (error) { showResult(error.data || { message:error.message, isDuplicate:error.status === 409 }, false); }
+    finally { processing = false; checkinButton.disabled = false; ticketValue.focus(); }
+  }
+  function showResult(result, success) {
+    lastResult.innerHTML = `<div class="callout ${success ? "success" : "danger"}"><strong>${success ? "Check-in successful" : result.isDuplicate ? "Already checked in" : "Ticket not accepted"}</strong><br>${LegacyApp.escapeHtml(result.message || "")}${result.attendeeName ? `<br><br><b>${LegacyApp.escapeHtml(result.attendeeName)}</b><br>${LegacyApp.escapeHtml(result.eventName)} · ${LegacyApp.escapeHtml(result.ticketType)}` : ""}${result.checkedInAt ? `<br>${LegacyApp.date(result.checkedInAt)}` : ""}</div>`;
+  }
+  async function loadLogs() {
+    try {
+      const logs = await LegacyApp.api("/Checkin/logs"); logCount.textContent = `${logs.length} records`;
+      logsBody.innerHTML = logs.length ? logs.map(log => `<tr><td>${LegacyApp.date(log.checkInTime)}</td><td><strong>${LegacyApp.escapeHtml(log.attendeeName)}</strong></td><td>${LegacyApp.escapeHtml(log.eventName || "Legacy record")}<br><small>${LegacyApp.escapeHtml(log.ticketNumber || "")}</small></td><td>${LegacyApp.badge(log.method)}</td><td>${log.latitude != null ? `${Number(log.latitude).toFixed(5)}, ${Number(log.longitude).toFixed(5)}<br><small>±${Math.round(log.locationAccuracyMeters || 0)}m · ${log.withinGeofence ? "inside" : "unverified"}</small>` : "Not captured"}</td><td>${log.hasSelfie ? canViewSelfies ? `<button class="btn btn-secondary" onclick="viewSelfie(${log.logId})"><i data-lucide="scan-face"></i> Selfie</button>` : "Protected" : "None"}</td></tr>`).join("") : `<tr><td colspan="6" class="empty">No check-ins recorded.</td></tr>`;
+      lucide.createIcons();
+    } catch (error) { LegacyApp.notify(error.message, "error"); }
+  }
+  async function viewSelfie(id) {
+    try { const blob = await LegacyApp.api(`/Checkin/logs/${id}/selfie`); if (selfieUrl) URL.revokeObjectURL(selfieUrl); selfieUrl = URL.createObjectURL(blob); window.open(selfieUrl,"_blank","noopener"); }
+    catch (error) { LegacyApp.notify(error.message,"error"); }
+  }
+  window.addEventListener("beforeunload", () => { if (scanner?.isScanning) scanner.stop(); if (selfieUrl) URL.revokeObjectURL(selfieUrl); });
+  loadLogs(); lucide.createIcons();
+</script></body></html>

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Scenery Events and Tours | Operations dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/app.css?v=20260824-1">
+</head>
+<body data-page="dashboard">
+  <div class="app-shell"><div id="sidebarMount"></div><main class="main">
+    <header class="topbar"><div><button class="btn btn-secondary icon-btn mobile-menu" onclick="toggleSidebar()" title="Menu"><i data-lucide="menu"></i></button><h1>Operations dashboard</h1><p>Live records from ticket requests, approvals, payments and check-ins.</p></div><div class="top-actions"><div class="field"><label for="eventFilter">Event</label><select id="eventFilter"><option value="">All events</option></select></div><button class="btn btn-secondary" onclick="loadDashboard()"><i data-lucide="refresh-cw"></i><span>Refresh</span></button></div></header>
+
+    <section class="metrics">
+      <div class="metric accent"><div class="label">Ticket requests</div><div class="value" id="totalRequests">0</div><div class="note" id="attendeeCount">0 attendee profiles</div></div>
+      <div class="metric"><div class="label">Issued tickets</div><div class="value" id="issuedTickets">0</div><div class="note">Approved and active</div></div>
+      <div class="metric good"><div class="label">Checked in</div><div class="value" id="checkedIn">0</div><div class="note" id="attendanceRate">0% of issued tickets</div></div>
+      <div class="metric"><div class="label">Pending approvals</div><div class="value" id="pendingApprovals">0</div><div class="note">Assigned review queue</div></div>
+    </section>
+
+    <section class="section">
+      <div class="section-title"><div><h2>Financial position</h2><p>Currencies remain separate. Net settlement excludes refunds, chargebacks and processor fees.</p></div><a class="btn btn-secondary" href="admin-reports.html"><i data-lucide="arrow-up-right"></i> Full report</a></div>
+      <div id="revenueMetrics" class="grid-3"><div class="panel loading">Loading revenue...</div></div>
+    </section>
+
+    <section class="section grid-2">
+      <div class="panel"><div class="panel-header"><h2>Approval queue</h2><a href="admin-payments.html" class="btn btn-secondary">Open queue</a></div><div class="panel-body" id="approvalQueue"><div class="loading">Loading...</div></div></div>
+      <div class="panel"><div class="panel-header"><h2>Current events</h2><a href="admin-events.html" class="btn btn-secondary">Manage</a></div><div class="panel-body" id="eventSummary"><div class="loading">Loading...</div></div></div>
+    </section>
+  </main></div>
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script><script src="assets/app.js?v=20260824-1"></script><script src="assets/admin-shell.js?v=20260824-1"></script>
+  <script>
+    let events = [];
+    async function loadDashboard() {
+      const eventId = eventFilter.value;
+      const query = eventId ? `?eventId=${eventId}` : "";
+      try {
+        const [metrics, revenue, queue] = await Promise.all([
+          LegacyApp.api(`/Reports/dashboard${query}`), LegacyApp.api(`/Reports/revenue${query}`), LegacyApp.api("/TicketRequests/queue")
+        ]);
+        totalRequests.textContent = metrics.totalRequests;
+        attendeeCount.textContent = `${metrics.attendees} attendee profiles`;
+        issuedTickets.textContent = metrics.issuedTickets;
+        checkedIn.textContent = metrics.checkedIn;
+        attendanceRate.textContent = `${metrics.attendanceRate}% of issued tickets`;
+        pendingApprovals.textContent = metrics.pendingApprovals;
+        renderRevenue(revenue.currencies);
+        renderQueue(queue.filter(item => ["pending_approval", "overpaid_review", "payment_submitted", "approved"].includes(item.status)).slice(0, 6));
+        renderEvents();
+        lucide.createIcons();
+      } catch (error) { LegacyApp.notify(error.message, "error"); }
+    }
+
+    function renderRevenue(currencies) {
+      revenueMetrics.innerHTML = currencies.length ? currencies.map(row => `<div class="panel"><div class="panel-body">
+        <div class="actions" style="justify-content:space-between"><strong>${LegacyApp.escapeHtml(row.currency)}</strong><span class="badge">${LegacyApp.escapeHtml(row.currency)}</span></div>
+        <div class="metrics" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px;gap:8px">
+          <div><small>Cash collected</small><strong style="display:block;margin-top:4px">${LegacyApp.money(row.cashCollected,row.currency)}</strong></div>
+          <div><small>Net settled</small><strong style="display:block;margin-top:4px">${LegacyApp.money(row.netSettled,row.currency)}</strong></div>
+          <div><small>Refunds / chargebacks</small><strong style="display:block;margin-top:4px">${LegacyApp.money(Number(row.refunds)+Number(row.chargebacks),row.currency)}</strong></div>
+          <div><small>Outstanding</small><strong style="display:block;margin-top:4px">${LegacyApp.money(row.outstanding,row.currency)}</strong></div>
+        </div></div></div>`).join("") : `<div class="panel empty">No approved financial records yet.</div>`;
+    }
+
+    function renderQueue(items) {
+      approvalQueue.innerHTML = items.length ? `<div class="stack">${items.map(item => `<div style="display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:10px"><div><strong>${LegacyApp.escapeHtml(item.attendee.firstName)} ${LegacyApp.escapeHtml(item.attendee.lastName)}</strong><br><small>${LegacyApp.escapeHtml(item.eventInfo.eventName)} · ${LegacyApp.escapeHtml(item.ticketType)}</small></div><div style="text-align:right">${LegacyApp.badge(item.status)}<br><small>${LegacyApp.money(item.amountDue,item.currency)}</small></div></div>`).join("")}</div>` : `<div class="empty">No pending approvals.</div>`;
+    }
+
+    function renderEvents() {
+      const selected = eventFilter.value ? events.filter(e => String(e.eventId) === eventFilter.value) : events.slice(0,5);
+      eventSummary.innerHTML = selected.length ? `<div class="stack">${selected.map(event => `<div style="display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:10px"><div><strong>${LegacyApp.escapeHtml(event.eventName)}</strong><br><small>${LegacyApp.date(event.startDate)} · ${LegacyApp.escapeHtml(event.venue)}</small></div><div style="text-align:right">${LegacyApp.badge(event.status)}<br><small>${event.registrations} requests</small></div></div>`).join("")}</div>` : `<div class="empty">No events found.</div>`;
+    }
+
+    async function loadEvents() {
+      try {
+        events = await LegacyApp.api("/Events");
+        eventFilter.innerHTML = `<option value="">All events</option>${events.map(event => `<option value="${event.eventId}">${LegacyApp.escapeHtml(event.eventName)}</option>`).join("")}`;
+        eventFilter.addEventListener("change", loadDashboard);
+        await loadDashboard();
+      } catch (error) { LegacyApp.notify(error.message, "error"); }
+    }
+    loadEvents();
+  </script>
+</body></html>

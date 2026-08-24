@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scenery Events and Tours | Payments</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/app.css?v=20260824-1">
+</head>
+<body data-page="payments"><div class="app-shell"><div id="sidebarMount"></div><main class="main">
+  <header class="topbar"><div><button class="btn btn-secondary icon-btn mobile-menu" onclick="toggleSidebar()"><i data-lucide="menu"></i></button><h1>Payments and approvals</h1><p>Every approval identifies the responsible user and preserves submitted evidence.</p></div><button class="btn btn-secondary" onclick="loadPayments()"><i data-lucide="refresh-cw"></i> Refresh</button></header>
+  <section class="metrics"><div class="metric"><div class="label">Pending review</div><div class="value" id="pendingCount">0</div></div><div class="metric good"><div class="label">Approved</div><div class="value" id="approvedCount">0</div></div><div class="metric"><div class="label">Underpaid</div><div class="value" id="underpaidCount">0</div></div><div class="metric accent"><div class="label">Overpayment review</div><div class="value" id="overpaidCount">0</div></div></section>
+  <div class="toolbar section"><div class="field grow"><label for="paymentSearch">Search</label><input id="paymentSearch" placeholder="Attendee, event or reference"></div><div class="field"><label for="eventFilter">Event</label><select id="eventFilter"><option value="">All events</option></select></div><div class="field"><label for="statusFilter">Status</label><select id="statusFilter"><option value="">All statuses</option><option value="submitted">Submitted</option><option value="overpaid_review">Overpaid review</option><option value="underpaid">Underpaid</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="refunded">Refunded</option><option value="chargeback">Chargeback</option></select></div></div>
+  <section class="section panel"><div class="table-wrap"><table><thead><tr><th>Attendee / event</th><th>Reference</th><th>Paid / due</th><th>Method</th><th>Status</th><th>Evidence</th><th></th></tr></thead><tbody id="paymentsBody"><tr><td colspan="7" class="loading">Loading payments...</td></tr></tbody></table></div></section>
+  <section class="section"><div class="section-title"><div><h2>Non-paid and zero-balance approvals</h2><p>Complimentary, sponsor, partner and fully discounted tickets follow the same assigned approval controls.</p></div></div><div class="panel"><div class="table-wrap"><table><thead><tr><th>Attendee / event</th><th>Allocation</th><th>Face value</th><th>Approvals</th><th>Status</th><th>Decision</th></tr></thead><tbody id="allocationsBody"><tr><td colspan="6" class="loading">Loading zero-balance requests...</td></tr></tbody></table></div></div></section>
+</main></div>
+
+<div class="modal-backdrop" id="reviewModal"><div class="modal"><div class="modal-head"><h2>Payment review</h2><button class="btn btn-secondary icon-btn" onclick="closeReview()"><i data-lucide="x"></i></button></div><div class="modal-body stack"><div id="reviewDetails"></div><div id="proofActions" class="actions"></div><div class="field"><label for="reviewNotes">Review notes</label><textarea id="reviewNotes" placeholder="Required for overpayments and rejections"></textarea></div><div class="callout" id="approvalNotice">Approval availability is enforced by the event's assigned approvers.</div></div><div class="modal-foot"><div class="actions" id="adjustmentActions" style="margin-right:auto"><button class="btn btn-secondary" onclick="adjustPayment('refund')"><i data-lucide="undo-2"></i> Refund</button><button class="btn btn-danger" onclick="adjustPayment('chargeback')"><i data-lucide="shield-alert"></i> Chargeback</button></div><button class="btn btn-secondary" onclick="closeReview()">Close</button><button class="btn btn-danger" id="rejectButton" onclick="rejectPayment()"><i data-lucide="x-circle"></i> Reject</button><button class="btn btn-success" id="approveButton" onclick="approvePayment()"><i data-lucide="check-circle"></i> Approve</button></div></div></div>
+
+<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script><script src="assets/app.js?v=20260824-1"></script><script src="assets/admin-shell.js?v=20260824-1"></script>
+<script>
+  const role = LegacyApp.session().user.role;
+  const readOnly = ["InternalAuditor"].includes(role), canAdjust = ["SystemAdmin", "Finance"].includes(role);
+  let payments = [], events = [], requests = [], selectedPayment = null, proofUrl = null;
+  paymentSearch.addEventListener("input", renderPayments); eventFilter.addEventListener("change", renderPayments); statusFilter.addEventListener("change", renderPayments);
+
+  async function loadPayments() {
+    try {
+      [payments, events, requests] = await Promise.all([LegacyApp.api("/Payment"), LegacyApp.api("/Events"), LegacyApp.api("/TicketRequests/queue")]);
+      eventFilter.innerHTML = `<option value="">All events</option>${events.map(event => `<option value="${event.eventId}">${LegacyApp.escapeHtml(event.eventName)}</option>`).join("")}`;
+      updateMetrics(); renderPayments(); renderAllocations();
+    } catch (error) { LegacyApp.notify(error.message, "error"); }
+  }
+  function updateMetrics() {
+    pendingCount.textContent = payments.filter(p => ["submitted","provider_verified"].includes(p.status)).length;
+    approvedCount.textContent = payments.filter(p => p.status === "approved").length;
+    underpaidCount.textContent = payments.filter(p => p.status === "underpaid").length;
+    overpaidCount.textContent = payments.filter(p => p.status === "overpaid_review").length;
+  }
+  function renderPayments() {
+    const term = paymentSearch.value.trim().toLowerCase(), eventId = eventFilter.value, state = statusFilter.value;
+    const rows = payments.filter(p => {
+      const haystack = `${p.request?.attendeeName || ""} ${p.request?.email || ""} ${p.request?.eventName || ""} ${p.providerTransactionId || ""} ${p.request?.paymentReference || ""}`.toLowerCase();
+      return (!term || haystack.includes(term)) && (!eventId || String(p.request?.eventId) === eventId) && (!state || p.status === state);
+    });
+    paymentsBody.innerHTML = rows.length ? rows.map(payment => `<tr><td><strong>${LegacyApp.escapeHtml(payment.request?.attendeeName || payment.payerName)}</strong><br><small>${LegacyApp.escapeHtml(payment.request?.eventName || "Legacy unallocated payment")} · ${LegacyApp.escapeHtml(payment.request?.ticketType || "")}</small></td><td>${LegacyApp.escapeHtml(payment.providerTransactionId || "Provider record pending")}<br><small>${LegacyApp.escapeHtml(payment.request?.paymentReference || payment.transactionRef || "")}</small></td><td><strong>${LegacyApp.money(payment.amount,payment.currency)}</strong><br><small>Due ${LegacyApp.money(payment.amountDue,payment.currency)}</small></td><td>${LegacyApp.escapeHtml(payment.paymentMethod)}</td><td>${LegacyApp.badge(payment.status)}</td><td>${payment.proofCount} file${payment.proofCount === 1 ? "" : "s"}</td><td><button class="btn btn-secondary" onclick="openReview(${payment.paymentId})"><i data-lucide="search"></i> Review</button></td></tr>`).join("") : `<tr><td colspan="7" class="empty">No matching payments.</td></tr>`;
+    lucide.createIcons();
+  }
+  function renderAllocations() {
+    const rows = requests.filter(request => Number(request.amountDue) === 0);
+    allocationsBody.innerHTML = rows.length ? rows.map(request => {
+      const approvalCount = (request.approvals || []).filter(item => item.decision === "approved").length;
+      const finalState = Boolean(request.ticket) || ["rejected", "cancelled", "expired", "refunded", "ticket_issued", "checked_in"].includes(request.status);
+      return `<tr><td><strong>${LegacyApp.escapeHtml(`${request.attendee.firstName || ""} ${request.attendee.lastName || ""}`.trim())}</strong><br><small>${LegacyApp.escapeHtml(request.eventInfo.eventName)} · ${LegacyApp.escapeHtml(request.ticketType)}</small></td><td>${LegacyApp.badge(request.allocationType)}<br><small>${LegacyApp.escapeHtml(request.allocationReason || "Full discount")}</small></td><td>${LegacyApp.money(request.listPrice, request.currency)}</td><td><strong>${approvalCount}/${request.eventInfo.requiredApprovals}</strong>${request.approvals?.length ? `<br><small>${request.approvals.map(item => `${LegacyApp.escapeHtml(item.actor)}: ${LegacyApp.escapeHtml(item.decision)}`).join(" · ")}</small>` : ""}</td><td>${LegacyApp.badge(request.status)}${request.rejectionReason ? `<br><small class="status-reason">${LegacyApp.escapeHtml(request.rejectionReason)}</small>` : ""}</td><td><div class="actions">${!readOnly && !finalState ? `<button class="btn btn-success" onclick="approveAllocation(${request.ticketRequestId})"><i data-lucide="check-circle"></i> Approve</button><button class="btn btn-danger" onclick="rejectAllocation(${request.ticketRequestId})"><i data-lucide="x-circle"></i> Reject</button>` : request.ticket ? `<span class="badge issued">${LegacyApp.escapeHtml(request.ticket.ticketNumber)}</span>` : "Recorded"}</div></td></tr>`;
+    }).join("") : `<tr><td colspan="6" class="empty">No non-paid or zero-balance requests.</td></tr>`;
+    lucide.createIcons();
+  }
+  async function approveAllocation(id) {
+    const notes = prompt("Approval notes (optional):")?.trim() || "";
+    try { const result = await LegacyApp.api(`/TicketRequests/${id}/approve-allocation`, { method:"POST", body:JSON.stringify({ notes }) }); LegacyApp.notify(result.ticketNumber ? `Approved and ticket ${result.ticketNumber} issued.` : `Approval recorded (${result.approvals}/${result.required}).`, "success"); await loadPayments(); }
+    catch (error) { LegacyApp.notify(error.message, "error"); }
+  }
+  async function rejectAllocation(id) {
+    const reason = prompt("Rejection reason:")?.trim();
+    if (!reason) return LegacyApp.notify("A rejection reason is required.", "error");
+    if (!confirm("Reject this ticket request?")) return;
+    try { await LegacyApp.api(`/TicketRequests/${id}/reject-allocation`, { method:"POST", body:JSON.stringify({ reason }) }); LegacyApp.notify("Ticket request rejected.", "success"); await loadPayments(); }
+    catch (error) { LegacyApp.notify(error.message, "error"); }
+  }
+  function openReview(id) {
+    selectedPayment = payments.find(p => p.paymentId === id); if (!selectedPayment) return;
+    reviewNotes.value = selectedPayment.reviewNotes || "";
+    reviewDetails.innerHTML = `<div class="grid-2"><div><small>Attendee</small><strong style="display:block">${LegacyApp.escapeHtml(selectedPayment.request?.attendeeName || selectedPayment.payerName)}</strong></div><div><small>Event</small><strong style="display:block">${LegacyApp.escapeHtml(selectedPayment.request?.eventName || "Legacy payment")}</strong></div><div><small>Amount paid</small><strong style="display:block">${LegacyApp.money(selectedPayment.amount,selectedPayment.currency)}</strong></div><div><small>Amount due</small><strong style="display:block">${LegacyApp.money(selectedPayment.amountDue,selectedPayment.currency)}</strong></div><div><small>Provider reference</small><strong style="display:block">${LegacyApp.escapeHtml(selectedPayment.providerTransactionId || "Not supplied")}</strong></div><div><small>Status</small>${LegacyApp.badge(selectedPayment.status)}</div><div><small>Assigned approvals</small><strong style="display:block">${selectedPayment.request ? `${selectedPayment.request.approvalCount}/${selectedPayment.request.requiredApprovals}` : "Not linked"}</strong></div></div>`;
+    proofActions.innerHTML = selectedPayment.proofs?.length ? selectedPayment.proofs.map(proof => `<button class="btn btn-secondary" onclick="viewProof(${proof.paymentProofId})"><i data-lucide="file-search"></i> ${LegacyApp.escapeHtml(proof.fileName)}</button>`).join("") : `<span class="badge rejected">No proof file</span>`;
+    const finalState = ["approved","rejected","refunded","chargeback"].includes(selectedPayment.status);
+    approveButton.hidden = readOnly || finalState || selectedPayment.status === "underpaid";
+    rejectButton.hidden = readOnly || finalState;
+    adjustmentActions.hidden = !canAdjust || !["approved", "refunded", "chargeback"].includes(selectedPayment.status);
+    LegacyApp.openModal("reviewModal"); lucide.createIcons();
+  }
+  function closeReview() { LegacyApp.closeModal("reviewModal"); if (proofUrl) { URL.revokeObjectURL(proofUrl); proofUrl = null; } }
+  async function viewProof(proofId) {
+    try { const blob = await LegacyApp.api(`/Payment/${selectedPayment.paymentId}/proof/${proofId}`); if (proofUrl) URL.revokeObjectURL(proofUrl); proofUrl = URL.createObjectURL(blob); window.open(proofUrl, "_blank", "noopener"); }
+    catch (error) { LegacyApp.notify(error.message, "error"); }
+  }
+  async function approvePayment() {
+    if (selectedPayment.status === "overpaid_review" && !reviewNotes.value.trim()) return LegacyApp.notify("Overpayment approval requires review notes.", "error");
+    try { const result = await LegacyApp.api(`/Payment/${selectedPayment.paymentId}/approve`, { method:"POST", body:JSON.stringify({ notes:reviewNotes.value.trim() }) }); closeReview(); LegacyApp.notify(result.ticketNumber ? `Approved and ticket ${result.ticketNumber} issued.` : `Approval recorded (${result.approvalCount}/${result.requiredApprovals}).`, "success"); await loadPayments(); }
+    catch (error) { LegacyApp.notify(error.message, "error"); }
+  }
+  async function rejectPayment() {
+    if (!reviewNotes.value.trim()) return LegacyApp.notify("A rejection reason is required.", "error");
+    if (!confirm("Reject this payment submission?")) return;
+    try { await LegacyApp.api(`/Payment/${selectedPayment.paymentId}/reject`, { method:"POST", body:JSON.stringify({ reason:reviewNotes.value.trim() }) }); closeReview(); LegacyApp.notify("Payment rejected.", "success"); await loadPayments(); }
+    catch (error) { LegacyApp.notify(error.message, "error"); }
+  }
+  async function adjustPayment(type) {
+    const amount = Number(prompt(`${type === "refund" ? "Refund" : "Chargeback"} amount:`));
+    if (!amount || amount <= 0) return;
+    const reason = prompt("Reason:")?.trim();
+    if (!reason) return LegacyApp.notify("An adjustment reason is required.", "error");
+    if (!confirm(`Record ${type} of ${LegacyApp.money(amount, selectedPayment.currency)}?`)) return;
+    try { await LegacyApp.api(`/Payment/${selectedPayment.paymentId}/adjustment`, { method:"POST", body:JSON.stringify({ type, amount, reason }) }); closeReview(); LegacyApp.notify(`${type} recorded.`, "success"); await loadPayments(); }
+    catch (error) { LegacyApp.notify(error.message, "error"); }
+  }
+  loadPayments();
+</script></body></html>

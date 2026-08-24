@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Scenery Events and Tours | Access</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/app.css?v=20260824-1">
+</head>
+<body class="gateway-body">
+  <main class="gateway-page">
+    <header class="gateway-mast">
+      <div class="entry-brand">
+        <span class="entry-brand-mark"><img src="scenery-guesthouse-logo.png" alt="Scenery Guesthouse and Scenery Travel and Tours"></span>
+        <span><strong>Scenery Events and Tours</strong><small>Event access and operations</small></span>
+      </div>
+      <span class="secure-label"><i data-lucide="shield-check"></i> Secure role-based access</span>
+    </header>
+
+    <section class="gateway-grid">
+      <div class="gateway-intro">
+        <p class="entry-kicker"><span></span> Access your event workspace</p>
+        <h1>Scenery Events and Tours.</h1>
+        <p class="gateway-lead">A considered journey from event discovery and guest arrival to secure tickets, venue guidance and accountable operations.</p>
+
+        <nav class="portal-list" aria-label="Choose a portal">
+          <a class="portal-choice portal-choice-gold" href="client-register.html">
+            <span class="portal-icon"><i data-lucide="ticket-check"></i></span>
+            <span class="portal-copy"><small>Attendee access</small><strong>Find events and manage tickets</strong><span>Register, submit payment evidence, receive approved tickets and check in.</span></span>
+            <span class="portal-arrow"><i data-lucide="arrow-up-right"></i></span>
+          </a>
+          <a class="portal-choice" href="admin-login.html">
+            <span class="portal-icon"><i data-lucide="shield-check"></i></span>
+            <span class="portal-copy"><small>Authorized staff</small><strong>Open event operations</strong><span>Manage events, finance approvals, check-in, audit and reporting.</span></span>
+            <span class="portal-arrow"><i data-lucide="arrow-up-right"></i></span>
+          </a>
+        </nav>
+      </div>
+
+      <aside class="gateway-visual">
+        <img class="gateway-watermark" src="scenery-guesthouse-logo.png" alt="">
+        <div class="gateway-visual-copy">
+          <p class="entry-kicker entry-kicker-gold"><span></span> One operating record</p>
+          <h2>Every guest journey stays connected.</h2>
+          <p>From the first invitation to the final attendance and revenue record, hospitality and accountability travel together.</p>
+          <ol class="journey-steps">
+            <li><span>01</span><strong>Discover and request</strong></li>
+            <li><span>02</span><strong>Verify and approve</strong></li>
+            <li><span>03</span><strong>Issue and check in</strong></li>
+          </ol>
+          <div class="annual-event"><span>Annual flagship event</span><strong>Legacy Leadership Summit</strong></div>
+        </div>
+      </aside>
+    </section>
+  </main>
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script src="assets/app.js?v=20260824-1"></script>
+  <script>
+    const current = LegacyApp.session();
+    if (current?.user) location.replace(LegacyApp.homeForRole(current.user.role));
+    lucide.createIcons();
+  </script>
+</body>
+</html>

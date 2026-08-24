@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Scenery Events and Tours | Staff sign in</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/app.css?v=20260824-1">
+</head>
+<body class="staff-login-body">
+  <main class="staff-login-page">
+    <header class="gateway-mast">
+      <div class="entry-brand">
+        <span class="entry-brand-mark"><img src="scenery-guesthouse-logo.png" alt="Scenery Guesthouse and Scenery Travel and Tours"></span>
+        <span><strong>Scenery Events and Tours</strong><small>Staff operations</small></span>
+      </div>
+      <a class="back-link back-link-light" href="index.html"><i data-lucide="arrow-left"></i> Portal selection</a>
+    </header>
+
+    <section class="staff-login-grid">
+      <aside class="staff-context">
+        <div>
+          <p class="entry-kicker entry-kicker-gold"><span></span> Authorized personnel</p>
+          <h1>Run the event. Keep every action traceable.</h1>
+          <p class="staff-context-lead">Individual access protects approvals, financial decisions, ticket actions and check-in records.</p>
+        </div>
+        <ul class="control-list">
+          <li><i data-lucide="badge-check"></i><span><strong>Named accountability</strong><small>Actions are attributed to the signed-in team member.</small></span></li>
+          <li><i data-lucide="landmark"></i><span><strong>Controlled finance</strong><small>Approvals and adjustments remain visible to Finance and Audit.</small></span></li>
+          <li><i data-lucide="scan-line"></i><span><strong>Secure admission</strong><small>QR and mobile check-ins produce a verifiable attendance record.</small></span></li>
+        </ul>
+      </aside>
+
+      <section class="login-tool">
+        <div class="login-tool-heading">
+          <span class="gold-seal"><i data-lucide="shield-check"></i></span>
+          <div><small>Secure staff access</small><strong>Event operations</strong></div>
+        </div>
+
+        <div id="loginView">
+          <h2>Sign in to continue</h2>
+          <p>Enter the credentials assigned to your staff account.</p>
+        <form class="auth-form" id="loginForm">
+          <div class="field"><label for="identifier">Username or email</label><input id="identifier" name="identifier" autocomplete="username" required></div>
+          <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+          <button class="btn btn-gold login-submit" id="loginButton" type="submit"><i data-lucide="log-in"></i> Sign in securely</button>
+        </form>
+      </div>
+
+      <div id="setupView" hidden>
+        <h2>Initialize administration</h2>
+        <p>Create the first System Administrator for this environment.</p>
+        <form class="auth-form" id="setupForm">
+          <div class="field"><label for="setupName">Full name</label><input id="setupName" required></div>
+          <div class="field"><label for="setupUsername">Username</label><input id="setupUsername" autocomplete="username" required></div>
+          <div class="field"><label for="setupEmail">Email</label><input id="setupEmail" type="email" required></div>
+          <div class="field"><label for="setupPhone">Phone</label><input id="setupPhone" type="tel"></div>
+          <div class="field"><label for="setupPassword">Password</label><input id="setupPassword" type="password" minlength="10" autocomplete="new-password" required></div>
+          <div class="field"><label for="setupCode">One-time setup code</label><input id="setupCode" type="password" required></div>
+          <button class="btn btn-gold login-submit" type="submit"><i data-lucide="shield-plus"></i> Create administrator</button>
+        </form>
+      </div>
+
+      <div class="callout danger login-warning" id="setupWarning" hidden></div>
+      <div class="login-security-note"><i data-lucide="lock-keyhole"></i><span>Protected by individual credentials and an auditable access record.</span></div>
+    </section>
+    </section>
+  </main>
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script src="assets/app.js?v=20260824-1"></script>
+  <script>
+    const existing = LegacyApp.session();
+    if (existing?.user && existing.user.role !== "Client") location.replace(LegacyApp.homeForRole(existing.user.role));
+
+    async function loadSetupStatus() {
+      try {
+        const status = await LegacyApp.api("/Auth/setup-status");
+        if (status.setupRequired) {
+          if (status.setupCodeConfigured) {
+            document.getElementById("loginView").hidden = true;
+            document.getElementById("setupView").hidden = false;
+          } else {
+            const warning = document.getElementById("setupWarning");
+            warning.hidden = false;
+            warning.textContent = "Initial administration is required, but the server setup code has not been configured.";
+          }
+        }
+      } catch (error) { LegacyApp.notify(error.message, "error"); }
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = document.getElementById("loginButton");
+      button.disabled = true;
+      try {
+        const result = await LegacyApp.api("/Auth/login", {
+          method: "POST",
+          body: JSON.stringify({ usernameOrEmail: identifier.value.trim(), password: password.value })
+        });
+        if (result.user.role === "Client") throw new Error("Use the attendee portal for this account.");
+        LegacyApp.setSession(result);
+        location.replace(LegacyApp.homeForRole(result.user.role));
+      } catch (error) { LegacyApp.notify(error.message, "error"); }
+      finally { button.disabled = false; }
+    });
+
+    document.getElementById("setupForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      try {
+        const result = await LegacyApp.api("/Auth/bootstrap-admin", {
+          method: "POST",
+          body: JSON.stringify({
+            fullName: setupName.value.trim(), username: setupUsername.value.trim(),
+            email: setupEmail.value.trim(), phone: setupPhone.value.trim(),
+            password: setupPassword.value, setupCode: setupCode.value,
+            role: "SystemAdmin"
+          })
+        });
+        LegacyApp.setSession(result);
+        location.replace("admin-dashboard.html");
+      } catch (error) { LegacyApp.notify(error.message, "error"); }
+    });
+
+    loadSetupStatus();
+    lucide.createIcons();
+  </script>
+</body>
+</html>

@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Scenery Events and Tours | Attendee portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/app.css?v=20260824-1">
+</head>
+<body>
+  <main class="main" style="max-width:1240px;margin:auto">
+    <header class="topbar">
+      <div style="display:flex;gap:12px;align-items:center">
+        <img src="scenery-guesthouse-logo.png" alt="Scenery Guesthouse and Scenery Travel and Tours" style="width:118px;height:46px;object-fit:contain;background:#fff;padding:4px;border-radius:4px">
+        <div><h1>Attendee portal</h1><p id="welcome">Events, requests and tickets</p></div>
+      </div>
+      <div class="top-actions">
+        <button class="btn btn-secondary" id="eventsTab"><i data-lucide="calendar-days"></i><span>Events</span></button>
+        <button class="btn btn-secondary" id="ticketsTab"><i data-lucide="ticket-check"></i><span>My tickets</span></button>
+        <button class="btn btn-secondary" id="evaluationsTab"><i data-lucide="clipboard-check"></i><span>Evaluations</span></button>
+        <button class="btn btn-secondary" id="profileTab"><i data-lucide="user"></i><span>Profile</span></button>
+        <button class="btn btn-primary icon-btn" type="button" title="Sign out" onclick="LegacyApp.logout()"><i data-lucide="log-out"></i></button>
+      </div>
+    </header>
+
+    <section class="destination-banner">
+      <div class="destination-copy">
+        <span class="destination-eyebrow"><i data-lucide="mountain-snow"></i> The Mountain Kingdom</span>
+        <h2>Arrive informed. Experience Lesotho with confidence.</h2>
+        <p>Your event details, approved ticket and venue directions travel with you from registration to arrival.</p>
+        <div class="destination-contact"><span><i data-lucide="headphones"></i> Event enquiries</span><a id="eventEnquiriesPhone" href="tel:+26663791289">+26663791289</a><a id="eventEnquiriesEmail" href="mailto:events@scenery.co.ls">events@scenery.co.ls</a></div>
+      </div>
+      <img src="assets/lesotho-journey-map.webp" alt="Illustrated Lesotho journey connecting arrival, hospitality and event destinations">
+    </section>
+
+    <section id="eventsView">
+      <div class="section-title"><div><h2>Available events</h2><p>Published events currently accepting ticket requests.</p></div><button class="btn btn-secondary" onclick="loadAll()"><i data-lucide="refresh-cw"></i> Refresh</button></div>
+      <div id="eventsList" class="event-list"><div class="loading">Loading events...</div></div>
+    </section>
+
+    <section id="ticketsView" hidden>
+      <div class="section-title"><div><h2>Requests and tickets</h2><p>Payment, approval, delivery and check-in status.</p></div></div>
+      <div class="panel"><div class="table-wrap"><table><thead><tr><th>Event</th><th>Ticket</th><th>Amount</th><th>Status</th><th>Payment</th><th>Actions</th></tr></thead><tbody id="requestsBody"><tr><td colspan="6" class="loading">Loading requests...</td></tr></tbody></table></div></div>
+    </section>
+
+    <section id="profileView" hidden>
+      <div class="section-title"><div><h2>My profile</h2><p>Contact details used for tickets and event communication.</p></div></div>
+      <div class="panel"><div class="panel-body" id="profileContent"><div class="loading">Loading profile...</div></div></div>
+    </section>
+
+    <section id="evaluationsView" hidden>
+      <div class="section-title"><div><h2>Event evaluations</h2><p>Feedback forms become available after verified attendance and remain tied to the event.</p></div></div>
+      <div id="evaluationsList" class="event-list"><div class="loading">Loading evaluations...</div></div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="eventModal">
+    <div class="modal">
+      <div class="modal-head"><h2 id="eventModalTitle">Request ticket</h2><button class="btn btn-secondary icon-btn" onclick="LegacyApp.closeModal('eventModal')" title="Close"><i data-lucide="x"></i></button></div>
+      <form id="ticketRequestForm">
+        <div class="modal-body stack">
+          <div id="eventDetails"></div>
+          <div class="field"><label for="ticketType">Ticket type</label><select id="ticketType" required></select></div>
+          <div class="field"><label for="discountCode">Discount code</label><input id="discountCode" placeholder="Optional"><small>The server validates availability, dates and usage limits.</small></div>
+        </div>
+        <div class="modal-foot"><button class="btn btn-secondary" type="button" onclick="LegacyApp.closeModal('eventModal')">Cancel</button><button class="btn btn-gold" type="submit"><i data-lucide="ticket-plus"></i> Request ticket</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="paymentModal">
+    <div class="modal">
+      <div class="modal-head"><h2>Submit payment</h2><button class="btn btn-secondary icon-btn" onclick="LegacyApp.closeModal('paymentModal')" title="Close"><i data-lucide="x"></i></button></div>
+      <form id="paymentForm">
+        <div class="modal-body stack">
+          <div class="callout" id="paymentSummary"></div>
+          <div class="field"><label for="paymentMethod">Payment method</label><select id="paymentMethod" required></select></div>
+          <div class="panel" id="paymentInstructions" hidden><div class="panel-body"></div></div>
+          <div class="form-grid" id="manualPaymentFields">
+            <div class="field"><label for="amountPaid">Amount paid</label><input id="amountPaid" type="number" min="0" step="0.01" required></div>
+            <div class="field"><label for="transactionReference">Transaction reference</label><input id="transactionReference" required></div>
+            <div class="field"><label for="payerName">Payer name</label><input id="payerName" required></div>
+            <div class="field"><label for="payerPhone">Payer phone</label><input id="payerPhone" type="tel" required></div>
+            <div class="field"><label for="paidAt">Payment date and time</label><input id="paidAt" type="datetime-local" required></div>
+            <div class="field"><label for="paymentProof">Payment proof</label><input id="paymentProof" type="file" accept="image/jpeg,image/png,application/pdf" required><small>JPG, PNG or PDF. Maximum 5 MB.</small></div>
+          </div>
+          <div class="callout danger" id="providerUnavailable" hidden></div>
+        </div>
+        <div class="modal-foot"><button class="btn btn-secondary" type="button" onclick="LegacyApp.closeModal('paymentModal')">Cancel</button><button class="btn btn-primary" id="submitPaymentButton" type="submit"><i data-lucide="upload"></i> Submit evidence</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="ticketModal">
+    <div class="modal wide">
+      <div class="modal-head no-print"><h2>Approved ticket</h2><button class="btn btn-secondary icon-btn" onclick="closeTicket()" title="Close"><i data-lucide="x"></i></button></div>
+      <div class="modal-body"><div id="ticketPrint" class="ticket-print"></div></div>
+      <div class="modal-foot no-print"><button class="btn btn-secondary" onclick="closeTicket()">Close</button><button class="btn btn-gold" id="printTicketButton"><i data-lucide="printer"></i> Print ticket</button></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script src="assets/app.js?v=20260824-1"></script>
+  <script src="assets/support-assistant.js?v=20260815-1"></script>
+  <script>
+    const current = LegacyApp.requireAuth(["Client"]);
+    let events = [];
+    let requests = [];
+    let profile = null;
+    let publicConfiguration = null;
+    let evaluationItems = [];
+    let selectedEvent = null;
+    let activePaymentRequest = null;
+    let activeTicketNumber = null;
+    let ticketQrUrl = null;
+
+    function switchView(name) {
+      eventsView.hidden = name !== "events";
+      ticketsView.hidden = name !== "tickets";
+      profileView.hidden = name !== "profile";
+      evaluationsView.hidden = name !== "evaluations";
+    }
+    eventsTab.onclick = () => switchView("events");
+    ticketsTab.onclick = () => switchView("tickets");
+    profileTab.onclick = () => switchView("profile");
+    evaluationsTab.onclick = () => switchView("evaluations");
+
+    async function loadAll() {
+      try {
+        [events, requests, profile, evaluationItems, publicConfiguration] = await Promise.all([
+          LegacyApp.api("/Events/public"), LegacyApp.api("/TicketRequests/mine"), LegacyApp.api("/Auth/me"), LegacyApp.api("/Evaluation/mine"),
+          LegacyApp.api("/SystemConfiguration/public")
+        ]);
+        welcome.textContent = `Welcome, ${profile.fullName || profile.username}`;
+        eventEnquiriesPhone.textContent = publicConfiguration.eventEnquiriesPhone;
+        eventEnquiriesPhone.href = `tel:${publicConfiguration.eventEnquiriesPhone.replace(/\s+/g, "")}`;
+        eventEnquiriesEmail.textContent = publicConfiguration.eventEnquiriesEmail;
+        eventEnquiriesEmail.href = `mailto:${publicConfiguration.eventEnquiriesEmail}`;
+        renderEvents();
+        renderRequests();
+        renderProfile();
+        renderEvaluations();
+        lucide.createIcons();
+      } catch (error) {
+        if (error.status === 401) return location.replace("client-register.html");
+        LegacyApp.notify(error.message, "error");
+      }
+    }
+
+    function renderEvents() {
+      if (!events.length) {
+        eventsList.innerHTML = `<div class="panel empty"><i data-lucide="calendar-x"></i><div>No events are currently open for ticket requests.</div></div>`;
+        return;
+      }
+      eventsList.innerHTML = events.map(event => {
+        const hasRequest = requests.some(request => request.eventInfo.eventId === event.eventId && !["cancelled", "expired", "rejected", "refunded"].includes(request.status));
+        const lowest = event.ticketTypes.length ? Math.min(...event.ticketTypes.map(type => Number(type.price))) : 0;
+        const mapUrl = event.venueLatitude != null && event.venueLongitude != null
+          ? `https://www.google.com/maps/dir/?api=1&destination=${event.venueLatitude},${event.venueLongitude}` : "";
+        return `<article class="event-row">
+          <div>
+            <div class="actions" style="margin-bottom:7px">${LegacyApp.badge("published")}<span class="badge">${event.registered} / ${event.capacity} requested</span></div>
+            <h3>${LegacyApp.escapeHtml(event.eventName)}</h3>
+            <p>${LegacyApp.escapeHtml(event.description || "Event details will be updated by the organizing team.")}</p>
+            <div class="meta"><span><i data-lucide="calendar"></i> ${LegacyApp.date(event.startDate)}</span><span><i data-lucide="map-pin"></i> ${LegacyApp.escapeHtml(event.venue)}</span>${mapUrl ? `<a href="${mapUrl}" target="_blank" rel="noopener"><i data-lucide="navigation"></i> Directions</a>` : ""}${event.contactPhone ? `<a href="tel:${LegacyApp.escapeHtml(event.contactPhone)}"><i data-lucide="phone"></i> Event team</a>` : ""}</div>
+          </div>
+          <div class="side"><strong>From ${LegacyApp.money(lowest, event.currency)}</strong><button class="btn ${hasRequest ? "btn-secondary" : "btn-gold"}" ${hasRequest || !event.ticketTypes.length ? "disabled" : ""} onclick="openEvent(${event.eventId})"><i data-lucide="ticket"></i>${hasRequest ? "Request exists" : "Request ticket"}</button></div>
+        </article>`;
+      }).join("");
+    }
+
+    function renderRequests() {
+      if (!requests.length) {
+        requestsBody.innerHTML = `<tr><td colspan="6" class="empty">No ticket requests yet.</td></tr>`;
+        return;
+      }
+      requestsBody.innerHTML = requests.map(request => {
+        const latestPayment = request.payments?.[0];
+        const event = events.find(item => item.eventId === request.eventInfo.eventId);
+        const paymentMethods = event?.paymentMethods || request.eventInfo.paymentMethods || [];
+        const canPay = Number(request.amountDue) > 0 && ["awaiting_payment", "underpaid", "overpaid_review"].includes(request.status) && paymentMethods.length > 0;
+        const now = Date.now(), opensAt = new Date(request.eventInfo.mobileCheckInOpenAt || 0).getTime(), closesAt = new Date(request.eventInfo.mobileCheckInCloseAt || 0).getTime();
+        const canCheckIn = request.ticket?.status === "issued" && request.eventInfo.mobileCheckInEnabled && now >= opensAt && now <= closesAt;
+        return `<tr>
+          <td><strong>${LegacyApp.escapeHtml(request.eventInfo.eventName)}</strong><br><small>${LegacyApp.date(request.eventInfo.startDate)}</small></td>
+          <td>${LegacyApp.escapeHtml(request.ticketType.name)}<br><small>${LegacyApp.escapeHtml(request.requestNumber)}</small></td>
+          <td>${LegacyApp.money(request.amountDue, request.currency)}${request.discountAmount ? `<br><small>Discount ${LegacyApp.money(request.discountAmount, request.currency)}</small>` : ""}</td>
+          <td>${LegacyApp.badge(request.status)}${request.rejectionReason ? `<br><small class="status-reason">${LegacyApp.escapeHtml(request.rejectionReason)}</small>` : ""}</td>
+          <td>${latestPayment ? LegacyApp.badge(latestPayment.status) : "Not submitted"}</td>
+          <td><div class="actions">
+            ${canPay ? `<button class="btn btn-secondary" onclick="openPayment(${request.ticketRequestId})"><i data-lucide="credit-card"></i> Pay</button>` : ""}
+            ${request.ticket ? `<button class="btn btn-gold" onclick="viewTicket('${request.ticket.ticketNumber}')"><i data-lucide="ticket-check"></i> Ticket</button>` : ""}
+            ${canCheckIn ? `<a class="btn btn-success" href="client-checkin.html?ticket=${encodeURIComponent(request.ticket.ticketNumber)}"><i data-lucide="camera"></i> Check in</a>` : ""}
+          </div></td>
+        </tr>`;
+      }).join("");
+    }
+
+    function renderProfile() {
+      const a = profile.attendee || {};
+      profileContent.innerHTML = `<div class="form-grid">
+        <div class="field"><label>Name</label><strong>${LegacyApp.escapeHtml(`${a.firstName || ""} ${a.lastName || ""}`.trim())}</strong></div>
+        <div class="field"><label>Email</label><strong>${LegacyApp.escapeHtml(a.email || profile.email)}</strong></div>
+        <div class="field"><label>Phone / WhatsApp</label><strong>${LegacyApp.escapeHtml(a.phone || profile.phone)}</strong></div>
+        <div class="field"><label>Country</label><strong>${LegacyApp.escapeHtml(a.country || "Not provided")}</strong></div>
+        <div class="field"><label>Organization</label><strong>${LegacyApp.escapeHtml(a.organization || "Not provided")}</strong></div>
+        <div class="field"><label>Position</label><strong>${LegacyApp.escapeHtml(a.position || "Not provided")}</strong></div>
+      </div>`;
+    }
+
+    function renderEvaluations() {
+      evaluationsList.innerHTML = evaluationItems.length ? evaluationItems.map(item => `<article class="event-row"><div><div class="actions" style="margin-bottom:7px">${item.submitted ? LegacyApp.badge("submitted") : item.isOpen ? LegacyApp.badge("open") : LegacyApp.badge("closed")}</div><h3>${LegacyApp.escapeHtml(item.eventName)}</h3><div class="meta"><span><i data-lucide="calendar"></i> ${LegacyApp.date(item.startDate,false)}</span><span><i data-lucide="map-pin"></i> ${LegacyApp.escapeHtml(item.venue)}</span><span><i data-lucide="ticket"></i> ${LegacyApp.escapeHtml(item.ticketTypeNameSnapshot)}</span></div></div><div class="side">${item.submitted ? `<strong>Thank you for your feedback</strong>` : item.isOpen ? `<a class="btn btn-success" href="evaluation.html?event=${item.eventId}"><i data-lucide="clipboard-pen-line"></i> Complete evaluation</a>` : `<strong>Evaluation period closed</strong>`}</div></article>`).join("") : `<div class="panel empty"><i data-lucide="clipboard-x"></i><div>No event evaluation is currently linked to your account.</div></div>`;
+    }
+
+    function openEvent(eventId) {
+      selectedEvent = events.find(event => event.eventId === eventId);
+      if (!selectedEvent) return;
+      eventModalTitle.textContent = selectedEvent.eventName;
+      eventDetails.innerHTML = `<div class="callout"><strong>${LegacyApp.escapeHtml(selectedEvent.venue)}</strong><br>${LegacyApp.date(selectedEvent.startDate)} to ${LegacyApp.date(selectedEvent.endDate)}<br>Payment reference and approved payment instructions are generated after the request.</div>`;
+      ticketType.innerHTML = selectedEvent.ticketTypes.map(type => `<option value="${type.eventTicketTypeId}">${LegacyApp.escapeHtml(type.name)} - ${LegacyApp.money(type.price, selectedEvent.currency)} (${Math.max(0, type.capacity - type.reserved)} available)</option>`).join("");
+      discountCode.value = "";
+      LegacyApp.openModal("eventModal");
+      lucide.createIcons();
+    }
+
+    ticketRequestForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      try {
+        const result = await LegacyApp.api("/TicketRequests", {
+          method: "POST",
+          body: JSON.stringify({ eventId: selectedEvent.eventId, eventTicketTypeId: Number(ticketType.value), discountCode: discountCode.value.trim() || null })
+        });
+        LegacyApp.closeModal("eventModal");
+        activePaymentRequest = { ...result, eventInfo: selectedEvent };
+        await loadAll();
+        if (Number(result.amountDue) > 0) {
+          configurePayment(activePaymentRequest);
+          LegacyApp.openModal("paymentModal");
+          LegacyApp.notify("Ticket request created. Submit payment evidence to continue.", "success");
+        } else {
+          switchView("tickets");
+          LegacyApp.notify("Ticket request created and sent for approval. No payment is due.", "success");
+        }
+      } catch (error) { LegacyApp.notify(error.message, "error"); }
+    });
+
+    function openPayment(requestId) {
+      const request = requests.find(item => item.ticketRequestId === requestId);
+      const event = events.find(item => item.eventId === request?.eventInfo.eventId);
+      const paymentMethods = event?.paymentMethods || request?.eventInfo.paymentMethods || [];
+      if (!request || !paymentMethods.length) return LegacyApp.notify("Payment methods for this request are unavailable.", "error");
+      const submitted = (request.payments || [])
+        .filter(payment => !["rejected", "refunded", "chargeback"].includes(payment.status))
+        .reduce((total, payment) => total + Math.max(0, Number(payment.amount) - Number(payment.refundedAmount || 0) - Number(payment.chargebackAmount || 0)), 0);
+      activePaymentRequest = {
+        ticketRequestId: request.ticketRequestId, requestNumber: request.requestNumber,
+        paymentReference: request.paymentReference, amountDue: request.amountDue,
+        remainingAmount: Math.max(0, Number(request.amountDue) - submitted),
+        currency: request.currency, reservationExpiresAt: request.reservationExpiresAt,
+        paymentMethods, eventInfo: event || request.eventInfo
+      };
+      configurePayment(activePaymentRequest);
+      LegacyApp.openModal("paymentModal");
+    }
+
+    function configurePayment(request) {
+      const amountToPay = request.remainingAmount ?? request.amountDue;
+      paymentSummary.innerHTML = `<strong>${LegacyApp.escapeHtml(request.eventInfo.eventName)}</strong><br>Ticket total: ${LegacyApp.money(request.amountDue, request.currency)}${Number(amountToPay) < Number(request.amountDue) ? `<br>Remaining amount: <strong>${LegacyApp.money(amountToPay, request.currency)}</strong>` : ""}<br>Payment reference: <strong>${LegacyApp.escapeHtml(request.paymentReference)}</strong><br>Reservation expires: ${LegacyApp.date(request.reservationExpiresAt)}`;
+      paymentMethod.innerHTML = `<option value="">Select a method</option>${request.paymentMethods.map(method => `<option value="${method.eventPaymentMethodId}">${LegacyApp.escapeHtml(method.displayName)}${method.isAutomated && !method.isConfigured ? " - not connected" : ""}</option>`).join("")}`;
+      amountPaid.value = Number(amountToPay).toFixed(2);
+      transactionReference.value = "";
+      payerName.value = profile?.fullName || "";
+      payerPhone.value = profile?.phone || "";
+      paidAt.value = LegacyApp.inputDate(new Date());
+      paymentProof.value = "";
+      paymentInstructions.hidden = true;
+      providerUnavailable.hidden = true;
+      submitPaymentButton.disabled = true;
+      lucide.createIcons();
+    }
+
+    paymentMethod.addEventListener("change", () => {
+      const method = activePaymentRequest.paymentMethods.find(item => item.eventPaymentMethodId === Number(paymentMethod.value));
+      if (!method) {
+        paymentInstructions.hidden = true;
+        submitPaymentButton.disabled = true;
+        return;
+      }
+      const details = [
+        method.accountName && `<b>Account name:</b> ${LegacyApp.escapeHtml(method.accountName)}`,
+        method.accountIdentifier && `<b>Account:</b> ${LegacyApp.escapeHtml(method.accountIdentifier)}`,
+        method.bankName && `<b>Bank:</b> ${LegacyApp.escapeHtml(method.bankName)}`,
+        method.branchCode && `<b>Branch/code:</b> ${LegacyApp.escapeHtml(method.branchCode)}`,
+        method.merchantCode && `<b>Merchant code:</b> ${LegacyApp.escapeHtml(method.merchantCode)}`,
+        `<b>Reference:</b> ${LegacyApp.escapeHtml(activePaymentRequest.paymentReference)}`,
+        `<b>Amount:</b> ${LegacyApp.money(activePaymentRequest.remainingAmount ?? activePaymentRequest.amountDue, activePaymentRequest.currency)}`,
+        method.instructions && LegacyApp.escapeHtml(method.instructions)
+      ].filter(Boolean).join("<br>");
+      paymentInstructions.hidden = false;
+      paymentInstructions.querySelector(".panel-body").innerHTML = details;
+      const unavailable = ["card", "paypal"].includes(method.methodType) && !method.isConfigured;
+      providerUnavailable.hidden = !unavailable;
+      providerUnavailable.textContent = unavailable ? `${method.displayName} has not been connected to an approved merchant account yet.` : "";
+      submitPaymentButton.disabled = unavailable;
+    });
+
+    paymentForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      const method = activePaymentRequest.paymentMethods.find(item => item.eventPaymentMethodId === Number(paymentMethod.value));
+      if (!method) return;
+      const form = new FormData();
+      form.append("ticketRequestId", activePaymentRequest.ticketRequestId);
+      form.append("eventPaymentMethodId", method.eventPaymentMethodId);
+      form.append("amount", amountPaid.value);
+      form.append("transactionReference", transactionReference.value.trim());
+      form.append("payerName", payerName.value.trim());
+      form.append("payerPhone", payerPhone.value.trim());
+      form.append("paidAt", new Date(paidAt.value).toISOString());
+      form.append("proof", paymentProof.files[0]);
+      submitPaymentButton.disabled = true;
+      try {
+        const result = await LegacyApp.api("/Payment/submit", { method: "POST", body: form });
+        LegacyApp.closeModal("paymentModal");
+        LegacyApp.notify(result.message, result.status === "underpaid" ? "error" : "success");
+        await loadAll();
+        switchView("tickets");
+      } catch (error) { LegacyApp.notify(error.message, "error"); }
+      finally { submitPaymentButton.disabled = false; }
+    });
+
+    async function viewTicket(ticketNumber) {
+      try {
+        const [ticket, qrBlob] = await Promise.all([
+          LegacyApp.api(`/Tickets/${encodeURIComponent(ticketNumber)}`),
+          LegacyApp.api(`/Tickets/${encodeURIComponent(ticketNumber)}/qr`)
+        ]);
+        if (ticketQrUrl) URL.revokeObjectURL(ticketQrUrl);
+        ticketQrUrl = URL.createObjectURL(qrBlob);
+        activeTicketNumber = ticketNumber;
+        const mapUrl = ticket.eventInfo.venueLatitude != null && ticket.eventInfo.venueLongitude != null
+          ? `https://www.google.com/maps/dir/?api=1&destination=${ticket.eventInfo.venueLatitude},${ticket.eventInfo.venueLongitude}` : "";
+        ticketPrint.innerHTML = `<header><div><small>LEGACY LEADERSHIP SUMMIT</small><h1 style="margin:6px 0 0">${LegacyApp.escapeHtml(ticket.eventInfo.eventName)}</h1></div><strong>${LegacyApp.badge(ticket.status)}</strong></header>
+          <div class="ticket-grid"><div class="ticket-data">
+            <div><span>Attendee</span><strong>${LegacyApp.escapeHtml(`${ticket.attendee.firstName || ""} ${ticket.attendee.lastName || ""}`.trim())}</strong></div>
+            <div><span>Ticket</span><strong>${LegacyApp.escapeHtml(ticket.ticketType.name)}</strong></div>
+            <div><span>Ticket number</span><strong>${LegacyApp.escapeHtml(ticket.ticketNumber)}</strong></div>
+            <div><span>Issued</span><strong>${LegacyApp.date(ticket.issuedAt)}</strong></div>
+            <div><span>Date</span><strong>${LegacyApp.date(ticket.eventInfo.startDate)}</strong></div>
+            <div><span>Venue</span><strong>${LegacyApp.escapeHtml(ticket.eventInfo.venue)}</strong></div>
+            <div class="span-2"><span>Address</span><strong>${LegacyApp.escapeHtml(ticket.eventInfo.venueAddress || "See organizer directions")}</strong>${mapUrl ? `<br><a class="no-print" href="${mapUrl}" target="_blank" rel="noopener" style="color:var(--blue)">Open directions</a>` : ""}</div>
+          </div><div style="text-align:center"><img class="qr" src="${ticketQrUrl}" alt="Ticket QR code"><small style="display:block">Valid for one successful check-in</small></div></div>`;
+        LegacyApp.openModal("ticketModal");
+        lucide.createIcons();
+      } catch (error) { LegacyApp.notify(error.message, "error"); }
+    }
+
+    function closeTicket() {
+      LegacyApp.closeModal("ticketModal");
+      if (ticketQrUrl) { URL.revokeObjectURL(ticketQrUrl); ticketQrUrl = null; }
+    }
+
+    printTicketButton.addEventListener("click", async () => {
+      try { await LegacyApp.api(`/Tickets/${encodeURIComponent(activeTicketNumber)}/printed`, { method: "POST" }); }
+      catch (error) { LegacyApp.notify(error.message, "error"); return; }
+      window.print();
+    });
+
+    loadAll();
+    lucide.createIcons();
+  </script>
+</body>
+</html>

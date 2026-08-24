@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Scenery Events and Tours | Attendee account</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/app.css?v=20260824-1">
+</head>
+<body class="staff-login-body attendee-access-body">
+  <main class="staff-login-page">
+    <header class="gateway-mast">
+      <div class="entry-brand">
+        <span class="entry-brand-mark"><img src="scenery-guesthouse-logo.png" alt="Scenery Guesthouse and Scenery Travel and Tours"></span>
+        <span><strong>Scenery Events and Tours</strong><small>Attendee access</small></span>
+      </div>
+      <a class="back-link back-link-light" href="index.html"><i data-lucide="arrow-left"></i> Portal selection</a>
+    </header>
+
+    <section class="staff-login-grid attendee-login-grid">
+      <aside class="staff-context attendee-context">
+        <div>
+          <p class="entry-kicker entry-kicker-gold"><span></span> Your event access</p>
+          <h1>One account for every event journey.</h1>
+          <p class="staff-context-lead">Discover available events, request the right ticket and follow every step through approval and check-in.</p>
+        </div>
+        <ul class="control-list">
+          <li><i data-lucide="calendar-search"></i><span><strong>Choose your event</strong><small>View published dates, venues, ticket levels and attendee information.</small></span></li>
+          <li><i data-lucide="receipt-text"></i><span><strong>Track payment approval</strong><small>Submit required evidence and follow the finance review.</small></span></li>
+          <li><i data-lucide="ticket-check"></i><span><strong>Carry one verified ticket</strong><small>Open, print or present the approved QR ticket for check-in.</small></span></li>
+        </ul>
+      </aside>
+
+      <section class="login-tool attendee-login-tool">
+        <div class="login-tool-heading">
+          <span class="gold-seal"><i data-lucide="ticket-check"></i></span>
+          <div><small>Attendee workspace</small><strong>Events and tickets</strong></div>
+        </div>
+      <div class="segmented">
+        <button class="active" type="button" id="signInTab">Sign in</button>
+        <button type="button" id="createTab">Create account</button>
+      </div>
+
+      <div id="signInView">
+        <h2 class="auth-view-title">Attendee sign in</h2>
+        <p>Access your event requests, payment status, approved tickets and mobile check-in.</p>
+        <form class="auth-form" id="signInForm">
+          <div class="field"><label for="loginEmail">Email</label><input id="loginEmail" type="email" autocomplete="username" required></div>
+          <div class="field"><label for="loginPassword">Password</label><input id="loginPassword" type="password" autocomplete="current-password" required></div>
+          <button class="btn btn-gold login-submit" type="submit"><i data-lucide="log-in"></i> Sign in securely</button>
+        </form>
+      </div>
+
+      <div id="createView" hidden>
+        <h2 class="auth-view-title">Create attendee account</h2>
+        <form class="auth-form" id="createForm">
+          <div class="form-grid">
+            <div class="field"><label for="firstName">First name</label><input id="firstName" autocomplete="given-name" required></div>
+            <div class="field"><label for="lastName">Last name</label><input id="lastName" autocomplete="family-name" required></div>
+            <div class="field span-2"><label for="email">Email</label><input id="email" type="email" autocomplete="email" required></div>
+            <div class="field"><label for="phone">Phone / WhatsApp number</label><input id="phone" type="tel" autocomplete="tel" required></div>
+            <div class="field"><label for="country">Country</label><select id="country" autocomplete="country-name" required><option value="">Loading countries...</option></select></div>
+            <div class="field"><label for="organization">Organization type</label><select id="organization" autocomplete="organization" required><option value="">Loading options...</option></select></div>
+            <div class="field" id="organizationOtherField" hidden><label for="organizationOther">Organization name</label><input id="organizationOther" autocomplete="organization"></div>
+            <div class="field"><label for="position">Position</label><select id="position" autocomplete="organization-title" required><option value="">Loading options...</option></select></div>
+            <div class="field" id="positionOtherField" hidden><label for="positionOther">Your position</label><input id="positionOther" autocomplete="organization-title"></div>
+            <div class="field span-2"><label for="newPassword">Password</label><input id="newPassword" type="password" minlength="10" autocomplete="new-password" required><small>Use at least 10 characters.</small></div>
+          </div>
+          <button class="btn btn-gold login-submit" type="submit"><i data-lucide="user-plus"></i> Create account</button>
+        </form>
+      </div>
+      <div class="login-security-note"><i data-lucide="lock-keyhole"></i><span>Your account keeps tickets, payment evidence and check-in activity together securely.</span></div>
+      <div class="login-security-note" id="supportContacts"><i data-lucide="headphones"></i><span>Event enquiries: +266 63 791 289 · events@scenery.co.ls</span></div>
+    </section>
+    </section>
+  </main>
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script src="assets/app.js?v=20260824-1"></script>
+  <script>
+    const current = LegacyApp.session();
+    if (current?.user?.role === "Client") location.replace("client-portal.html");
+
+    function show(view) {
+      const signIn = view === "signIn";
+      signInView.hidden = !signIn;
+      createView.hidden = signIn;
+      signInTab.classList.toggle("active", signIn);
+      createTab.classList.toggle("active", !signIn);
+    }
+    signInTab.onclick = () => show("signIn");
+    createTab.onclick = () => show("create");
+
+    function fillSelect(control, values, placeholder) {
+      control.innerHTML = `<option value="">${placeholder}</option>${values.map(value => `<option value="${LegacyApp.escapeHtml(value)}">${LegacyApp.escapeHtml(value)}</option>`).join("")}`;
+    }
+    async function loadPublicConfiguration() {
+      try {
+        const config = await LegacyApp.api("/SystemConfiguration/public");
+        fillSelect(country, config.countries, "Select country");
+        fillSelect(organization, config.organizations, "Select organization type");
+        fillSelect(position, config.positions, "Select position");
+        supportContacts.querySelector("span").textContent = `Event enquiries: ${config.eventEnquiriesPhone} · ${config.eventEnquiriesEmail}`;
+      } catch {
+        fillSelect(country, ["Lesotho", "South Africa", "Botswana", "Eswatini", "Zimbabwe", "Other"], "Select country");
+        fillSelect(organization, ["Private company", "Government / public service", "NGO / nonprofit", "Other"], "Select organization type");
+        fillSelect(position, ["Director", "General manager", "Manager", "Professional / specialist", "Student / learner", "Other"], "Select position");
+      }
+    }
+    organization.addEventListener("change", () => { organizationOtherField.hidden = organization.value !== "Other"; organizationOther.required = organization.value === "Other"; });
+    position.addEventListener("change", () => { positionOtherField.hidden = position.value !== "Other"; positionOther.required = position.value === "Other"; });
+
+    signInForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      try {
+        const result = await LegacyApp.api("/Auth/login", {
+          method: "POST",
+          body: JSON.stringify({ usernameOrEmail: loginEmail.value.trim(), password: loginPassword.value })
+        });
+        if (result.user.role !== "Client") throw new Error("Use the staff portal for this account.");
+        LegacyApp.setSession(result);
+        location.replace("client-portal.html");
+      } catch (error) { LegacyApp.notify(error.message, "error"); }
+    });
+
+    createForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      try {
+        const result = await LegacyApp.api("/Auth/client-register", {
+          method: "POST",
+          body: JSON.stringify({
+            firstName: firstName.value.trim(), lastName: lastName.value.trim(),
+            email: email.value.trim(), phone: phone.value.trim(), password: newPassword.value,
+            organization: organization.value === "Other" ? organizationOther.value.trim() : organization.value,
+            position: position.value === "Other" ? positionOther.value.trim() : position.value,
+            country: country.value
+          })
+        });
+        LegacyApp.setSession(result);
+        location.replace("client-portal.html");
+      } catch (error) { LegacyApp.notify(error.message, "error"); }
+    });
+    loadPublicConfiguration();
+    lucide.createIcons();
+  </script>
+</body>
+</html>

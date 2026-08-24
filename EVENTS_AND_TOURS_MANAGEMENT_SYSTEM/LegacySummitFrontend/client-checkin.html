@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Scenery Events and Tours | Mobile check-in</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/app.css?v=20260824-1">
+  <style>
+    .camera { width:100%; aspect-ratio:4/3; background:#171918; border-radius:6px; object-fit:cover; }
+    .evidence-preview { position:relative; }
+    .evidence-preview .captured { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:6px;display:none; }
+  </style>
+</head>
+<body>
+  <main class="main" style="max-width:860px;margin:auto">
+    <header class="topbar"><div><h1>Mobile / walk-in check-in</h1><p>Available only during the organizer-authorized period at the venue.</p></div><a class="btn btn-secondary" href="client-portal.html"><i data-lucide="arrow-left"></i> Portal</a></header>
+
+    <div class="panel">
+      <div class="panel-body stack">
+        <div class="field"><label for="ticketSelect">Approved ticket</label><select id="ticketSelect"></select></div>
+        <div id="eventPolicy" class="callout">Select an eligible ticket.</div>
+        <div class="segmented"><button type="button" class="active" data-method="mobile_self_checkin">Mobile check-in</button><button type="button" data-method="walk_in">Walk-in check-in</button></div>
+
+        <div class="grid-2">
+          <section class="stack">
+            <div class="field"><label>Live selfie</label></div>
+            <div class="evidence-preview">
+              <video id="video" class="camera" autoplay muted playsinline></video>
+              <img id="capturedImage" class="captured" alt="Captured selfie">
+              <canvas id="canvas" hidden></canvas>
+            </div>
+            <div class="actions">
+              <button class="btn btn-secondary" id="startCamera" type="button"><i data-lucide="camera"></i> Start camera</button>
+              <button class="btn btn-gold" id="captureSelfie" type="button" disabled><i data-lucide="scan-face"></i> Capture selfie</button>
+            </div>
+            <small id="selfieStatus">No selfie captured.</small>
+          </section>
+
+          <section class="stack">
+            <div class="field"><label>Venue location</label></div>
+            <div class="panel" style="box-shadow:none"><div class="panel-body stack">
+              <div><small>Latitude</small><strong id="latitudeValue" style="display:block">Not captured</strong></div>
+              <div><small>Longitude</small><strong id="longitudeValue" style="display:block">Not captured</strong></div>
+              <div><small>Accuracy</small><strong id="accuracyValue" style="display:block">Not captured</strong></div>
+            </div></div>
+            <button class="btn btn-secondary" id="captureLocation" type="button"><i data-lucide="locate-fixed"></i> Capture precise location</button>
+            <small id="locationStatus">Location permission is required.</small>
+          </section>
+        </div>
+
+        <button class="btn btn-success" id="completeCheckin" type="button" disabled><i data-lucide="badge-check"></i> Complete check-in</button>
+        <div id="result" hidden></div>
+      </div>
+    </div>
+  </main>
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script src="assets/app.js?v=20260824-1"></script>
+  <script>
+    LegacyApp.requireAuth(["Client"]);
+    let requests = [];
+    let method = "mobile_self_checkin";
+    let stream = null;
+    let selfieBlob = null;
+    let locationEvidence = null;
+
+    document.querySelectorAll(".segmented button").forEach(button => button.addEventListener("click", () => {
+      document.querySelectorAll(".segmented button").forEach(item => item.classList.remove("active"));
+      button.classList.add("active");
+      method = button.dataset.method;
+    }));
+
+    async function loadTickets() {
+      try {
+        requests = (await LegacyApp.api("/TicketRequests/mine")).filter(request => request.ticket?.status === "issued" && request.eventInfo.mobileCheckInEnabled);
+        ticketSelect.innerHTML = requests.length
+          ? requests.map(request => `<option value="${request.ticket.ticketNumber}">${LegacyApp.escapeHtml(request.eventInfo.eventName)} - ${LegacyApp.escapeHtml(request.ticketType.name)}</option>`).join("")
+          : `<option value="">No eligible tickets</option>`;
+        const queryTicket = new URLSearchParams(location.search).get("ticket");
+        if (queryTicket && requests.some(request => request.ticket.ticketNumber === queryTicket)) ticketSelect.value = queryTicket;
+        renderPolicy();
+      } catch (error) { LegacyApp.notify(error.message, "error"); }
+    }
+
+    function selectedRequest() { return requests.find(request => request.ticket.ticketNumber === ticketSelect.value); }
+    function renderPolicy() {
+      const request = selectedRequest();
+      if (!request) {
+        eventPolicy.className = "callout danger";
+        eventPolicy.textContent = "No ticket is currently eligible for mobile/walk-in check-in.";
+        return;
+      }
+      eventPolicy.className = "callout";
+      eventPolicy.innerHTML = `<strong>${LegacyApp.escapeHtml(request.eventInfo.eventName)}</strong><br>${LegacyApp.escapeHtml(request.eventInfo.venue)}<br>Authorized: ${LegacyApp.date(request.eventInfo.mobileCheckInOpenAt)} to ${LegacyApp.date(request.eventInfo.mobileCheckInCloseAt)}`;
+    }
+    ticketSelect.addEventListener("change", renderPolicy);
+
+    startCamera.addEventListener("click", async () => {
+      try {
+        stream?.getTracks().forEach(track => track.stop());
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+        video.srcObject = stream;
+        capturedImage.style.display = "none";
+        captureSelfie.disabled = false;
+        selfieStatus.textContent = "Camera active. Capture a current selfie.";
+      } catch { LegacyApp.notify("Camera permission is required for check-in.", "error"); }
+    });
+
+    captureSelfie.addEventListener("click", () => {
+      if (!video.videoWidth) return LegacyApp.notify("Wait for the camera image, then try again.", "error");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d").drawImage(video, 0, 0);
+      canvas.toBlob(blob => {
+        if (!blob) return;
+        selfieBlob = blob;
+        capturedImage.src = URL.createObjectURL(blob);
+        capturedImage.style.display = "block";
+        selfieStatus.textContent = "Live selfie captured.";
+        updateReady();
+      }, "image/jpeg", .86);
+    });
+
+    captureLocation.addEventListener("click", () => {
+      if (!navigator.geolocation) return LegacyApp.notify("This device does not provide browser location.", "error");
+      captureLocation.disabled = true;
+      locationStatus.textContent = "Capturing precise location...";
+      navigator.geolocation.getCurrentPosition(position => {
+        locationEvidence = {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracy: position.coords.accuracy
+        };
+        latitudeValue.textContent = locationEvidence.latitude.toFixed(6);
+        longitudeValue.textContent = locationEvidence.longitude.toFixed(6);
+        accuracyValue.textContent = `${Math.round(locationEvidence.accuracy)} metres`;
+        locationStatus.textContent = "Location captured for this check-in attempt.";
+        captureLocation.disabled = false;
+        updateReady();
+      }, error => {
+        captureLocation.disabled = false;
+        locationStatus.textContent = "Location was not captured.";
+        LegacyApp.notify(error.message || "Precise location permission is required.", "error");
+      }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    });
+
+    function updateReady() {
+      completeCheckin.disabled = !(selectedRequest() && selfieBlob && locationEvidence);
+    }
+
+    completeCheckin.addEventListener("click", async () => {
+      const request = selectedRequest();
+      if (!request || !selfieBlob || !locationEvidence) return;
+      const form = new FormData();
+      form.append("qrPayload", request.ticket.qrPayload);
+      form.append("method", method);
+      form.append("latitude", locationEvidence.latitude);
+      form.append("longitude", locationEvidence.longitude);
+      form.append("accuracyMeters", locationEvidence.accuracy);
+      form.append("deviceInfo", navigator.userAgent);
+      form.append("selfie", selfieBlob, "live-selfie.jpg");
+      completeCheckin.disabled = true;
+      try {
+        const response = await LegacyApp.api("/Checkin/mobile", { method: "POST", body: form });
+        result.hidden = false;
+        result.className = "callout success";
+        result.innerHTML = `<strong>Checked in</strong><br>${LegacyApp.escapeHtml(response.attendeeName)}<br>${LegacyApp.escapeHtml(response.eventName)}<br>${LegacyApp.date(response.checkedInAt)}`;
+        stream?.getTracks().forEach(track => track.stop());
+      } catch (error) {
+        result.hidden = false;
+        result.className = "callout danger";
+        result.textContent = error.message;
+        if (error.status !== 409) completeCheckin.disabled = false;
+      }
+    });
+
+    window.addEventListener("beforeunload", () => stream?.getTracks().forEach(track => track.stop()));
+    loadTickets();
+    lucide.createIcons();
+  </script>
+</body>
+</html>

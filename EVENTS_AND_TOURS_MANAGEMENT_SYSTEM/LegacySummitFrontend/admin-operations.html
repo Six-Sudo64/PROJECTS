@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Scenery Events and Tours | Operations centre</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/app.css?v=20260824-1">
+</head>
+<body data-page="operations">
+  <div class="app-shell"><div id="sidebarMount"></div><main class="main">
+    <header class="topbar">
+      <div><button class="btn btn-secondary icon-btn mobile-menu" onclick="toggleSidebar()" title="Menu"><i data-lucide="menu"></i></button><h1>Event operations centre</h1><p>Plan, operate and close every event through accountable work, evidence and deadlines.</p></div>
+      <div class="top-actions"><div class="field"><label for="eventFilter">Event</label><select id="eventFilter"></select></div><button class="btn btn-secondary" onclick="loadOperations()"><i data-lucide="refresh-cw"></i><span>Refresh</span></button><button class="btn btn-gold" id="addWorkButton" onclick="openWorkForm()"><i data-lucide="plus"></i><span>Add work item</span></button></div>
+    </header>
+
+    <section class="operations-event-bar" id="eventContext"><div class="loading">Select an event...</div></section>
+
+    <section class="metrics section">
+      <div class="metric accent"><div class="label">Operating work</div><div class="value" id="totalWork">0</div><div class="note" id="completionNote">0% complete</div></div>
+      <div class="metric good"><div class="label">Completed</div><div class="value" id="completeWork">0</div><div class="note">Evidence remains attached</div></div>
+      <div class="metric"><div class="label">Blocked / overdue</div><div class="value" id="exceptionWork">0</div><div class="note">Requires active intervention</div></div>
+      <div class="metric risk"><div class="label">Critical open</div><div class="value" id="criticalWork">0</div><div class="note">Management attention</div></div>
+    </section>
+
+    <section class="section">
+      <div class="operations-controls">
+        <div class="segmented phase-tabs" id="phaseTabs">
+          <button class="active" data-phase="before_event">Before event</button>
+          <button data-phase="event_day">Event day</button>
+          <button data-phase="after_event">After event</button>
+        </div>
+        <div class="toolbar">
+          <div class="field grow"><label for="workSearch">Search work</label><input id="workSearch" placeholder="Task, workstream, owner or evidence"></div>
+          <div class="field"><label for="workStatus">Status</label><select id="workStatus"><option value="">All statuses</option><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="blocked">Blocked</option><option value="complete">Complete</option><option value="cancelled">Cancelled</option></select></div>
+          <button class="btn btn-success" id="templateButton" onclick="initializeOperations()"><i data-lucide="list-checks"></i> Apply operating template</button>
+        </div>
+      </div>
+      <div class="panel"><div class="table-wrap"><table class="operations-table"><thead><tr><th>Work item</th><th>Owner</th><th>Due</th><th>Priority</th><th>Status</th><th>Evidence</th><th></th></tr></thead><tbody id="workBody"><tr><td colspan="7" class="loading">Loading operating work...</td></tr></tbody></table></div></div>
+    </section>
+  </main></div>
+
+  <div class="modal-backdrop" id="workModal"><div class="modal">
+    <div class="modal-head"><h2 id="workModalTitle">Add work item</h2><button class="btn btn-secondary icon-btn" onclick="LegacyApp.closeModal('workModal')" title="Close"><i data-lucide="x"></i></button></div>
+    <form id="workForm"><div class="modal-body stack">
+      <input id="workItemId" type="hidden">
+      <div class="field"><label for="workTitle">Work item</label><input id="workTitle" maxlength="180" required></div>
+      <div class="field"><label for="workDescription">Required outcome</label><textarea id="workDescription" maxlength="2000"></textarea></div>
+      <div class="form-grid">
+        <div class="field"><label for="workPhase">Event phase</label><select id="workPhase"><option value="before_event">Before event</option><option value="event_day">Event day</option><option value="after_event">After event</option></select></div>
+        <div class="field"><label for="workstream">Workstream</label><input id="workstream" maxlength="60" placeholder="Venue, Finance, Safety..." required></div>
+        <div class="field"><label for="ownerRole">Responsible role</label><select id="ownerRole"></select></div>
+        <div class="field"><label for="dueAt">Deadline</label><input id="dueAt" type="datetime-local"></div>
+        <div class="field"><label for="workPriority">Priority</label><select id="workPriority"><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="critical">Critical</option></select></div>
+        <div class="field"><label for="workState">Status</label><select id="workState"><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="blocked">Blocked</option><option value="complete">Complete</option><option value="cancelled">Cancelled</option></select></div>
+      </div>
+      <label class="check-line"><input id="isCritical" type="checkbox"> Critical control or event dependency</label>
+      <div class="field"><label for="evidenceReference">Evidence reference</label><input id="evidenceReference" maxlength="500" placeholder="Document URL, contract number, incident log or approval reference"></div>
+      <div class="field"><label for="workNotes">Operational notes</label><textarea id="workNotes" maxlength="4000"></textarea></div>
+    </div><div class="modal-foot"><button class="btn btn-secondary" type="button" onclick="LegacyApp.closeModal('workModal')">Cancel</button><button class="btn btn-gold" type="submit"><i data-lucide="save"></i> Save work item</button></div></form>
+  </div></div>
+
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script src="assets/app.js?v=20260824-1"></script>
+  <script src="assets/admin-shell.js?v=20260824-1"></script>
+  <script>
+    const current = LegacyApp.session();
+    const canManage = ["SystemAdmin", "EventsTeam"].includes(current.user.role);
+    let events = [], operations = null, activePhase = "before_event";
+    const staffRoles = ["EventsTeam", "Finance", "GeneralManager", "ManagingDirector", "InternalAuditor", "CheckInStaff", "SystemAdmin"];
+    ownerRole.innerHTML = staffRoles.map(role => `<option value="${role}">${role.replace(/([a-z])([A-Z])/g, "$1 $2")}</option>`).join("");
+    addWorkButton.hidden = !canManage;
+    templateButton.hidden = !canManage;
+
+    workSearch.addEventListener("input", renderWork);
+    workStatus.addEventListener("change", renderWork);
+    eventFilter.addEventListener("change", loadOperations);
+    phaseTabs.querySelectorAll("[data-phase]").forEach(button => button.onclick = () => {
+      activePhase = button.dataset.phase;
+      phaseTabs.querySelectorAll("[data-phase]").forEach(item => item.classList.toggle("active", item === button));
+      renderWork();
+    });
+
+    async function loadEvents() {
+      try {
+        events = await LegacyApp.api("/Events");
+        eventFilter.innerHTML = events.map(event => `<option value="${event.eventId}">${LegacyApp.escapeHtml(event.eventName)}</option>`).join("");
+        if (events.length) await loadOperations();
+        else workBody.innerHTML = '<tr><td colspan="7" class="empty">Create an event before adding operating work.</td></tr>';
+      } catch (error) { LegacyApp.notify(error.message, "error"); }
+    }
+
+    async function loadOperations() {
+      if (!eventFilter.value) return;
+      try {
+        operations = await LegacyApp.api(`/EventOperations/events/${eventFilter.value}`);
+        renderSummary();
+        renderWork();
+        lucide.createIcons();
+      } catch (error) {
+        workBody.innerHTML = `<tr><td colspan="7" class="empty">${LegacyApp.escapeHtml(error.message)}</td></tr>`;
+      }
+    }
+
+    function renderSummary() {
+      const e = operations.eventInfo, s = operations.summary;
+      eventContext.innerHTML = `<div><span class="badge ${LegacyApp.escapeHtml(e.status)}">${LegacyApp.escapeHtml(e.status)}</span><h2>${LegacyApp.escapeHtml(e.eventName)}</h2><p><i data-lucide="calendar-days"></i> ${LegacyApp.date(e.startDate)} to ${LegacyApp.date(e.endDate)} <span>·</span> <i data-lucide="map-pin"></i> ${LegacyApp.escapeHtml(e.venue)}</p></div><div class="operations-progress"><span style="width:${s.total ? Math.round(s.complete * 100 / s.total) : 0}%"></span></div>`;
+      totalWork.textContent = s.total;
+      completeWork.textContent = s.complete;
+      exceptionWork.textContent = s.blocked + s.overdue;
+      criticalWork.textContent = s.criticalOpen;
+      completionNote.textContent = `${s.total ? Math.round(s.complete * 100 / s.total) : 0}% complete`;
+    }
+
+    function canUpdate(item) {
+      return canManage || item.ownerRole === current.user.role;
+    }
+
+    function renderWork() {
+      if (!operations) return;
+      const term = workSearch.value.trim().toLowerCase(), state = workStatus.value;
+      const items = operations.items.filter(item => item.phase === activePhase && (!state || item.status === state) &&
+        (!term || [item.title, item.workstream, item.ownerRole, item.ownerName, item.evidenceReference].join(" ").toLowerCase().includes(term)));
+      workBody.innerHTML = items.length ? items.map(item => {
+        const evidence = item.evidenceReference ? (/^https?:\/\//i.test(item.evidenceReference)
+          ? `<a href="${LegacyApp.escapeHtml(item.evidenceReference)}" target="_blank" rel="noopener">Open evidence</a>`
+          : LegacyApp.escapeHtml(item.evidenceReference)) : '<span class="muted">Not attached</span>';
+        return `<tr class="${item.isOverdue ? "work-overdue" : ""}"><td><div class="work-title"><span class="priority-mark ${item.isCritical ? "critical" : item.priority}"></span><div><strong>${LegacyApp.escapeHtml(item.title)}</strong><small>${LegacyApp.escapeHtml(item.workstream)}${item.isOverdue ? " · OVERDUE" : ""}</small></div></div></td><td><strong>${LegacyApp.escapeHtml(item.ownerName || item.ownerRole.replace(/([a-z])([A-Z])/g, "$1 $2"))}</strong></td><td>${LegacyApp.date(item.dueAt)}</td><td>${LegacyApp.badge(item.priority)}</td><td>${LegacyApp.badge(item.status)}</td><td class="evidence-cell">${evidence}</td><td>${canUpdate(item) ? `<button class="btn btn-secondary icon-btn" onclick="editWork(${item.eventWorkItemId})" title="Review work item"><i data-lucide="pencil"></i></button>` : ""}</td></tr>`;
+      }).join("") : `<tr><td colspan="7" class="empty">No work items in this phase. ${canManage ? "Apply the operating template or add one." : ""}</td></tr>`;
+      lucide.createIcons();
+    }
+
+    function openWorkForm() {
+      workForm.reset(); workItemId.value = ""; workPhase.value = activePhase; ownerRole.value = "EventsTeam"; workPriority.value = "normal"; workState.value = "not_started"; workstream.value = ""; workModalTitle.textContent = "Add work item"; LegacyApp.openModal("workModal");
+    }
+
+    function editWork(id) {
+      const item = operations.items.find(row => row.eventWorkItemId === id);
+      if (!item || !canUpdate(item)) return;
+      workForm.reset(); workItemId.value = item.eventWorkItemId; workTitle.value = item.title; workDescription.value = item.description || ""; workPhase.value = item.phase; workstream.value = item.workstream; ownerRole.value = item.ownerRole; dueAt.value = LegacyApp.inputDate(item.dueAt); workPriority.value = item.priority; workState.value = item.status; isCritical.checked = item.isCritical; evidenceReference.value = item.evidenceReference || ""; workNotes.value = item.notes || "";
+      const ownerLocked = !canManage;
+      [workTitle, workDescription, workPhase, workstream, ownerRole, dueAt, workPriority, isCritical].forEach(control => control.disabled = ownerLocked);
+      workModalTitle.textContent = ownerLocked ? "Update assigned work" : "Edit work item";
+      LegacyApp.openModal("workModal"); lucide.createIcons();
+    }
+
+    function payload() {
+      return {
+        title: workTitle.value.trim(), description: workDescription.value.trim(), phase: workPhase.value,
+        workstream: workstream.value.trim(), ownerRole: ownerRole.value, ownerUserId: null,
+        dueAt: dueAt.value ? new Date(dueAt.value).toISOString() : null, priority: workPriority.value,
+        status: workState.value, isCritical: isCritical.checked,
+        evidenceReference: evidenceReference.value.trim(), notes: workNotes.value.trim()
+      };
+    }
+
+    workForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      try {
+        const id = workItemId.value;
+        await LegacyApp.api(id ? `/EventOperations/work-items/${id}` : `/EventOperations/events/${eventFilter.value}/work-items`, {
+          method: id ? "PUT" : "POST", body: JSON.stringify(payload())
+        });
+        LegacyApp.closeModal("workModal"); LegacyApp.notify(id ? "Operating work updated." : "Operating work created.", "success"); await loadOperations();
+      } catch (error) { LegacyApp.notify(error.message, "error"); }
+    });
+
+    async function initializeOperations() {
+      try {
+        const result = await LegacyApp.api(`/EventOperations/events/${eventFilter.value}/initialize`, { method: "POST" });
+        LegacyApp.notify(result.message, "success"); await loadOperations();
+      } catch (error) { LegacyApp.notify(error.message, "error"); }
+    }
+
+    loadEvents();
+  </script>
+</body>
+</html>
